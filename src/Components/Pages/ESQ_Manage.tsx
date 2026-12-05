@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import axios from '../../interceptor';
 import { examServices } from '../../Services/examServices';
 import { syllabusServices } from '../../Services/syllabusServices';
@@ -14,6 +15,9 @@ import '../../Styles/ESQ_Manage.css';
 
 // **COMPONENT: ESQ_MANAGE MAIN CONTAINER**
 export const ESQ_Manage: React.FC = () => {
+  const location = useLocation();
+  const aiGeneratorCardRef = useRef<HTMLDivElement | null>(null);
+
   // **VIEW, TAB & FEEDBACK STATE**
   const [viewMode, setViewMode] = useState<'list' | 'workspace'>('list');
   const [activeTab, setActiveTab] = useState<'exams' | 'syllabus' | 'grades' | 'questions'>('exams');
@@ -73,6 +77,7 @@ export const ESQ_Manage: React.FC = () => {
   const [sets, setSets] = useState<QuestionSet[]>([]);
   const [selectedSetId, setSelectedSetId] = useState<number | ''>('');
   const [questionsList, setQuestionsList] = useState<QuestionWithOptionsResponse[]>([]);
+  const [lockedQuestionIds, setLockedQuestionIds] = useState<number[]>([]);
   
   const [questionExamSyllabi, setQuestionExamSyllabi] = useState<Syllabus[]>([]);
   const [showSyllabusRef, setShowSyllabusRef] = useState<boolean>(true);
@@ -86,6 +91,7 @@ export const ESQ_Manage: React.FC = () => {
   const [totalQuestionsCount, setTotalQuestionsCount] = useState<number>(0);
   
   const [newSetName, setNewSetName] = useState<string>('');
+  const [editingQuestionId, setEditingQuestionId] = useState<number | null>(null);
   const [questionTitle, setQuestionTitle] = useState<string>('');
   const [questionDesc, setQuestionDesc] = useState<string>('');
   const [questionMarks, setQuestionMarks] = useState<number>(5);
@@ -98,6 +104,37 @@ export const ESQ_Manage: React.FC = () => {
     { title: '', isCorrect: false, imageFile: null },
     { title: '', isCorrect: false, imageFile: null },
   ]);
+
+  // **SYNC SIDEBAR / NAVBAR DROPDOWN SELECTION INTO WORKSPACE**
+  useEffect(() => {
+    const stateSection = (location.state as { esqSection?: string } | null)?.esqSection;
+    const querySection = new URLSearchParams(location.search).get('section');
+    const targetSection = stateSection || querySection;
+
+    if (!targetSection) {
+      setViewMode('list');
+      return;
+    }
+
+    if (targetSection === 'list') {
+      setEditingExamId(null);
+      setViewMode('list');
+    } else if (
+      targetSection === 'exams' ||
+      targetSection === 'syllabus' ||
+      targetSection === 'grades' ||
+      targetSection === 'questions'
+    ) {
+      setViewMode('workspace');
+      setActiveTab(targetSection);
+    } else if (targetSection === 'ai') {
+      setViewMode('workspace');
+      setActiveTab('questions');
+      setTimeout(() => {
+        aiGeneratorCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  }, [location.pathname, location.search, location.state]);
 
   // **FETCH EXAMS, SYLLABI SUMMARY & PARTICIPANT COUNTS**
   const fetchExams = async () => {
@@ -523,7 +560,82 @@ export const ESQ_Manage: React.FC = () => {
     setQuestionOptions(questionOptions.filter((_, i) => i !== index));
   };
 
-  // **CREATE QUESTION WITH MAIN & PER-OPTION IMAGE FORM-DATA HANDLER**
+  // **RESET & START EDIT QUESTION HANDLERS**
+  const resetQuestionAuthoringForm = () => {
+    setEditingQuestionId(null);
+    setQuestionTitle('');
+    setQuestionDesc('');
+    setQuestionMarks(5);
+    setQuestionType(1);
+    setQuestionImage(null);
+    setQuestionOptions([
+      { title: '', isCorrect: false, imageFile: null },
+      { title: '', isCorrect: false, imageFile: null },
+      { title: '', isCorrect: false, imageFile: null },
+      { title: '', isCorrect: false, imageFile: null },
+    ]);
+  };
+
+  const handleStartEditQuestion = (questionItem: any, fallbackIndex: number) => {
+    const target = questionItem?.question || questionItem?.questionDetails || questionItem || {};
+    const id = target.id ?? target.Id ?? questionItem?.id ?? questionItem?.Id;
+
+    if (!id) {
+      setError('Unable to determine question ID for editing.');
+      return;
+    }
+
+    setError(null);
+    setMessage(null);
+    setEditingQuestionId(Number(id));
+
+    const titleVal =
+      target.title ??
+      target.Title ??
+      target.questionText ??
+      target.QuestionText ??
+      target.name ??
+      target.Name ??
+      `Question ${fallbackIndex + 1}`;
+    const descVal = target.description ?? target.Description ?? questionItem?.description ?? '';
+    const marksVal =
+      target.marks ??
+      target.Marks ??
+      target.mark ??
+      target.Mark ??
+      questionItem?.marks ??
+      5;
+    const rawType = target.type ?? target.Type ?? questionItem?.type ?? questionItem?.Type ?? 1;
+    const parsedType =
+      typeof rawType === 'string'
+        ? rawType === 'TrueFalse'
+          ? 2
+          : rawType === 'Descriptive'
+          ? 3
+          : rawType === 'ShortAnswer'
+          ? 4
+          : rawType === 'CodeOrFile'
+          ? 5
+          : 1
+        : Number(rawType) || 1;
+
+    if (target.setId || target.SetId) {
+      setSelectedSetId(Number(target.setId ?? target.SetId));
+    }
+
+    setQuestionTitle(String(titleVal));
+    setQuestionDesc(String(descVal));
+    setQuestionMarks(Number(marksVal));
+    setQuestionType(parsedType);
+    setQuestionImage(null);
+
+    document.getElementById('manual-question-authoring-card')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  };
+
+  // **CREATE OR UPDATE QUESTION FORM-DATA HANDLER**
   const handleCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSetId) return alert('Select a question set first.');
@@ -537,7 +649,7 @@ export const ESQ_Manage: React.FC = () => {
       formData.append('Marks', String(questionMarks));
       formData.append('Type', String(questionType));
 
-      if (questionType === 1 || questionType === 2) {
+      if (!editingQuestionId && (questionType === 1 || questionType === 2)) {
         const validOptions = questionOptions.filter(o => o.title.trim() !== '');
         formData.append(
           'Options',
@@ -554,28 +666,70 @@ export const ESQ_Manage: React.FC = () => {
         formData.append('imageFile', questionImage);
       }
 
-      const res: any = await questionServices.createQuestion(formData);
-      const successMessage = res?.data?.message || res?.message || 'Question created successfully.';
+      const res: any = editingQuestionId
+        ? await questionServices.updateQuestion(editingQuestionId, formData)
+        : await questionServices.createQuestion(formData);
+
+      const successMessage =
+        res?.data?.message ||
+        res?.message ||
+        (editingQuestionId ? 'Question updated successfully.' : 'Question created successfully.');
       setMessage(successMessage);
 
-      setQuestionTitle('');
-      setQuestionDesc('');
-      setQuestionMarks(5);
-      setQuestionImage(null);
-      setQuestionOptions([
-        { title: '', isCorrect: false, imageFile: null },
-        { title: '', isCorrect: false, imageFile: null },
-        { title: '', isCorrect: false, imageFile: null },
-        { title: '', isCorrect: false, imageFile: null },
-      ]);
+      resetQuestionAuthoringForm();
 
       const data = await questionServices.getQuestionsBySet(Number(selectedSetId));
       setQuestionsList(Array.isArray(data) ? data : []);
       fetchExams();
     } catch (err: any) {
-      console.error("Error creating question:", err);
-      const errorMsg = err?.response?.data?.message || err?.response?.data || err?.message || 'Failed to create question.';
+      console.error('Error saving question:', err);
+      const errorMsg = err?.response?.data?.message || err?.response?.data || err?.message || 'Failed to save question.';
       setError(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
+    }
+  };
+
+  // **DELETE QUESTION HANDLER (HIDES DELETE ICON IF ANSWERED/ASSIGNED)**
+  const isAnsweredOrReferencedError = (rawErr: unknown): boolean => {
+    const text = typeof rawErr === 'string' ? rawErr : JSON.stringify(rawErr ?? '');
+    return /FK_Answers_QuestionOptions|dbo\.Answers|OptionId|already submitted answers/i.test(text);
+  };
+
+  const handleDeleteQuestion = async (questionId: number) => {
+    if (!questionId) {
+      setError('Unable to determine question ID for deletion.');
+      return;
+    }
+    if (!window.confirm('Are you sure you want to delete this question?')) return;
+
+    try {
+      setError(null);
+      const res = await questionServices.deleteQuestion(questionId);
+      setMessage(res?.message || 'Question deleted successfully.');
+      setLockedQuestionIds(prev => prev.filter(id => id !== questionId));
+      if (editingQuestionId === questionId) {
+        resetQuestionAuthoringForm();
+      }
+
+      if (selectedSetId) {
+        const updated = await questionServices.getQuestionsBySet(Number(selectedSetId));
+        setQuestionsList(Array.isArray(updated) ? updated : []);
+      }
+      fetchExams();
+    } catch (err: any) {
+      console.error('Error deleting question:', err);
+      const backendPayload = err?.response?.data;
+      const errorMsg =
+        backendPayload?.message ||
+        backendPayload ||
+        err?.message ||
+        'Failed to delete question.';
+
+      if (isAnsweredOrReferencedError(errorMsg)) {
+        setLockedQuestionIds(prev => (prev.includes(questionId) ? prev : [...prev, questionId]));
+        setError('Cannot delete this question because participants have already answered or it is assigned.');
+      } else {
+        setError(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
+      }
     }
   };
 
@@ -809,7 +963,7 @@ export const ESQ_Manage: React.FC = () => {
       {viewMode === 'workspace' && (
         <div>
           <button 
-            onClick={() => { setEditingExamId(null); setViewMode('list'); }} 
+            onClick={() => { setEditingExamId(null); resetQuestionAuthoringForm(); setViewMode('list'); }} 
             className="manage-btn manage-btn--secondary"
             style={{ marginBottom: '18px', padding: '8px 16px', fontSize: '0.9rem' }}>
             &larr; Back to All Exams
@@ -1068,7 +1222,11 @@ export const ESQ_Manage: React.FC = () => {
               </div>
 
               {/* **AI AGENT QUESTION GENERATOR CARD** */}
-              <div className="manage-card" style={{ background: 'linear-gradient(135deg, rgba(235, 245, 238, 0.85), rgba(245, 240, 230, 0.85))', border: '1px solid rgba(55, 85, 52, 0.3)', marginBottom: '20px' }}>
+              <div
+                ref={aiGeneratorCardRef}
+                className="manage-card"
+                style={{ background: 'linear-gradient(135deg, rgba(235, 245, 238, 0.85), rgba(245, 240, 230, 0.85))', border: '1px solid rgba(55, 85, 52, 0.3)', marginBottom: '20px' }}
+              >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                   <h3 style={{ margin: 0, color: '#375534' }}>✨ AI Agent Question Generator</h3>
                   <span style={{ fontSize: '0.8rem', color: '#375534', fontWeight: 600 }}>Gemini MCP Toolkit</span>
@@ -1105,9 +1263,24 @@ export const ESQ_Manage: React.FC = () => {
                 </form>
               </div>
 
-              {/* **MANUAL QUESTION AUTHORING FORM** */}
-              <div className="manage-card">
-                <h3>Manual Question Authoring</h3>
+              {/* **MANUAL QUESTION AUTHORING / EDITING FORM** */}
+              <div id="manual-question-authoring-card" className="manage-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+                  <h3 style={{ margin: 0 }}>
+                    {editingQuestionId ? `Edit Question #${editingQuestionId}` : 'Manual Question Authoring'}
+                  </h3>
+                  {editingQuestionId && (
+                    <button
+                      type="button"
+                      onClick={resetQuestionAuthoringForm}
+                      className="manage-btn manage-btn--secondary"
+                      style={{ padding: '4px 12px', fontSize: '0.85rem' }}
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
                 {!selectedSetId ? (
                   <p style={{ color: '#6b6252', fontStyle: 'italic' }}>Please create or select a question set above to start adding questions.</p>
                 ) : (
@@ -1137,8 +1310,8 @@ export const ESQ_Manage: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* **OPTIONS & PER-OPTION IMAGE UPLOAD ROWS** */}
-                    {(questionType === 1 || questionType === 2) && (
+                    {/* **OPTIONS & PER-OPTION IMAGE UPLOAD ROWS (NEW QUESTIONS)** */}
+                    {!editingQuestionId && (questionType === 1 || questionType === 2) && (
                       <div style={{ margin: '15px 0', padding: '16px', background: 'rgba(255,255,255,0.45)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.7)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                           <label style={{ fontWeight: 600 }}>Answer Options & Correct Answer Designation</label>
@@ -1178,11 +1351,13 @@ export const ESQ_Manage: React.FC = () => {
 
                     {/* **MAIN QUESTION IMAGE UPLOAD INPUT** */}
                     <div>
-                      <label>Attach Image (optional)</label>
+                      <label>{editingQuestionId ? 'Replace Image (optional)' : 'Attach Image (optional)'}</label>
                       <input type="file" accept=".jpg,.jpeg,.png,.webp,image/*" onChange={e => setQuestionImage(e.target.files ? e.target.files[0] : null)} />
                     </div>
 
-                    <button type="submit" className="manage-btn manage-btn--primary" style={{ marginTop: '15px' }}>Save Question</button>
+                    <button type="submit" className="manage-btn manage-btn--primary" style={{ marginTop: '15px' }}>
+                      {editingQuestionId ? 'Update Question' : 'Save Question'}
+                    </button>
                   </form>
                 )}
               </div>
@@ -1196,6 +1371,8 @@ export const ESQ_Manage: React.FC = () => {
                       if (!q) return null;
 
                       const target = q.question || q.questionDetails || q;
+                      const questionId = target.id ?? target.Id ?? q.id ?? q.Id;
+                      const isLocked = Boolean(questionId) && lockedQuestionIds.includes(Number(questionId));
 
                       const displayTitle = target.title || target.Title || target.questionText || target.QuestionText || target.name || target.Name || target.question || target.Question || target.text || target.Text || `Question ${idx + 1}`;
                       const displayMarks = target.marks ?? target.Marks ?? target.mark ?? target.Mark ?? target.score ?? target.Score ?? target.points ?? target.Points ?? target.maxMarks ?? target.MaxMarks ?? q.marks ?? q.Marks ?? 5;
@@ -1213,10 +1390,87 @@ export const ESQ_Manage: React.FC = () => {
                       const options = Array.isArray(rawOptions) ? rawOptions : [];
 
                       return (
-                        <li key={q.id || q.Id || target.id || idx} className="manage-item" style={{ padding: '14px 16px', background: 'rgba(255,255,255,0.6)', marginBottom: '12px', borderRadius: '10px' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
+                        <li key={questionId || idx} className="manage-item" style={{ padding: '14px 16px', background: 'rgba(255,255,255,0.6)', marginBottom: '12px', borderRadius: '10px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '6px' }}>
                             <strong style={{ fontSize: '1rem', color: '#2b2a28' }}>Q{idx + 1}: {displayTitle}</strong>
-                            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#375534', background: 'rgba(55,85,52,0.1)', padding: '2px 8px', borderRadius: '6px' }}>{displayMarks} Marks</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                              <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#375534', background: 'rgba(55,85,52,0.1)', padding: '2px 8px', borderRadius: '6px' }}>{displayMarks} Marks</span>
+                              {Boolean(questionId) && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditQuestion(q, idx)}
+                                  aria-label="Edit Question"
+                                  title="Edit Question"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    background: '#375534',
+                                    color: '#fff',
+                                    border: 'none',
+                                    padding: '5px 8px',
+                                    borderRadius: '6px',
+                                    cursor: 'pointer',
+                                    fontSize: '0.8rem',
+                                  }}
+                                >
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="14"
+                                    height="14"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                  >
+                                    <path d="M12 20h9" />
+                                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+                                  </svg>
+                                </button>
+                              )}
+                              {Boolean(questionId) && !isLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteQuestion(Number(questionId))}
+                                  aria-label="Delete Question"
+                                  title="Delete Question"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    background: '#dc3545',
+                                    color: '#fff',
+                                    border: 'none',
+                                    padding: '5px 8px',
+                                    borderRadius: '6px',
+                                    cursor: 'pointer',
+                                    fontSize: '0.8rem',
+                                  }}
+                                >
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="14"
+                                    height="14"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                  >
+                                    <polyline points="3 6 5 6 21 6" />
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                    <path d="M10 11v6" />
+                                    <path d="M14 11v6" />
+                                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                                  </svg>
+                                </button>
+                              )}
+                            </div>
                           </div>
                           {displayDesc && (
                             <p style={{ fontSize: '0.9rem', color: '#6b6252', margin: '4px 0 8px 0' }}>{displayDesc}</p>
