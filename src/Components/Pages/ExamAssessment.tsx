@@ -3,6 +3,7 @@ import axios from '../../interceptor';
 import { assessmentPortalServices } from '../../Services/assessmentPortalServices';
 import { examServices } from '../../Services/examServices';
 import { syllabusServices } from '../../Services/syllabusServices';
+import { useToast } from './GlassToast';
 
 // Matches AI_Examiner.Models.Enums.ParticipantStatus
 const PARTICIPANT_STATUS = {
@@ -28,6 +29,36 @@ const RESULT_STATUS = {
   Suspended: 4,
 } as const;
 
+const getRecentInviteOrderValue = (item: any): number => {
+  const rawId = item?.participantId ?? item?.ParticipantId ?? item?.id ?? item?.Id;
+  const numericId = Number(rawId);
+  if (!Number.isNaN(numericId) && numericId > 0) {
+    return numericId;
+  }
+
+  const examObj = item?.exam || item || {};
+  const startRaw = examObj?.startDate || item?.startDate || item?.StartDate;
+  if (startRaw) {
+    const parsedStart = new Date(startRaw).getTime();
+    if (!Number.isNaN(parsedStart)) return parsedStart;
+  }
+
+  return 0;
+};
+
+const resolveBackendFileUrl = (relativeOrFullUrl?: string | null): string => {
+  if (!relativeOrFullUrl) return '';
+  const trimmed = String(relativeOrFullUrl).trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('data:')) return trimmed;
+
+  const baseUrl = axios.defaults.baseURL || '';
+  const serverOrigin = baseUrl.replace(/\/api\/?$/i, '').replace(/\/$/, '');
+  const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+
+  return `${serverOrigin}${normalizedPath}`;
+};
+
 const formatCountdown = (diffMs: number): string => {
   const totalSeconds = Math.max(0, Math.floor(diffMs / 1000));
   const days = Math.floor(totalSeconds / 86400);
@@ -43,11 +74,18 @@ const formatCountdown = (diffMs: number): string => {
 };
 
 export const ExamAssessment: React.FC = () => {
+  const toast = useToast();
+
   const [assignedExams, setAssignedExams] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'invited' | 'active' | 'completed' | 'closed'>('all');
+  const [modeFilter, setModeFilter] = useState<'all' | 'online' | 'offline'>('all');
+
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const examsPerPage = 5;
 
   const [examSyllabusMap, setExamSyllabusMap] = useState<{ [key: string]: string }>({});
   const [examAssignedByMap, setExamAssignedByMap] = useState<{ [key: string]: string }>({});
@@ -68,10 +106,14 @@ export const ExamAssessment: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
+  // Reset pagination to page 1 when search, status, or mode filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, modeFilter]);
+
   const fetchAssignedExams = async () => {
     try {
       setLoading(true);
-      setError(null);
 
       let examsList: any[] = [];
 
@@ -162,8 +204,29 @@ export const ExamAssessment: React.FC = () => {
         syllabusTempMap[participantId] = finalTopic;
         if (initialExamId) syllabusTempMap[initialExamId] = finalTopic;
 
-        assignedByTempMap[participantId] = 'Faculty / Admin';
-        if (initialExamId) assignedByTempMap[initialExamId] = 'Faculty / Admin';
+        const assignedByFullName =
+          item.assignedByName ||
+          item.AssignedByName ||
+          item.assignedByFullName ||
+          item.AssignedByFullName ||
+          examObj.assignedByName ||
+          examObj.AssignedByName ||
+          '';
+
+        const assignedByUserName =
+          item.assignedByUserName ||
+          item.AssignedByUserName ||
+          examObj.assignedByUserName ||
+          examObj.AssignedByUserName ||
+          '';
+
+        const assignedByDisplay =
+          String(assignedByFullName).trim() ||
+          String(assignedByUserName).trim() ||
+          'Faculty / Admin';
+
+        assignedByTempMap[participantId] = assignedByDisplay;
+        if (initialExamId) assignedByTempMap[initialExamId] = assignedByDisplay;
       }
 
       setExamSyllabusMap(syllabusTempMap);
@@ -171,7 +234,7 @@ export const ExamAssessment: React.FC = () => {
 
     } catch (err: any) {
       console.error('Error in fetchAssignedExams:', err);
-      setError('Failed to load assigned exams.');
+      toast.error('Failed to load assigned exams.');
       setAssignedExams([]);
     } finally {
       setLoading(false);
@@ -184,45 +247,49 @@ export const ExamAssessment: React.FC = () => {
 
   const handleAccept = async (participantId: number) => {
     try {
-      setError(null);
       await assessmentPortalServices.respondInvitation({ participantId: Number(participantId), accept: true });
-      setMessage('Exam invitation accepted successfully.');
+      toast.success('Exam invitation accepted successfully.');
       fetchAssignedExams();
     } catch (err: any) {
       console.error('Accept invitation failed:', err?.response || err);
       const errDetail = err?.response?.data?.message || err?.response?.data || err?.message || 'Failed to accept invitation.';
-      setError(typeof errDetail === 'string' ? errDetail : JSON.stringify(errDetail));
+      toast.error(typeof errDetail === 'string' ? errDetail : JSON.stringify(errDetail));
     }
   };
 
   const handleDecline = async (participantId: number) => {
-    if (!window.confirm('Are you sure you want to decline this exam invitation?')) return;
+    const confirmed = await toast.confirm({
+      title: 'Decline Invitation',
+      message: 'Are you sure you want to decline this exam invitation?',
+      confirmText: 'Decline',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
     try {
-      setError(null);
       await assessmentPortalServices.respondInvitation({ participantId: Number(participantId), accept: false });
-      setMessage('Exam invitation declined.');
+      toast.info('Exam invitation declined.');
       fetchAssignedExams();
     } catch (err: any) {
       console.error('Decline invitation failed:', err?.response || err);
       const errDetail = err?.response?.data?.message || err?.response?.data || err?.message || 'Failed to decline invitation.';
-      setError(typeof errDetail === 'string' ? errDetail : JSON.stringify(errDetail));
+      toast.error(typeof errDetail === 'string' ? errDetail : JSON.stringify(errDetail));
     }
   };
 
   const handleStartExam = async (participantId: number, startDateObj: Date | null) => {
     if (startDateObj && !isNaN(startDateObj.getTime()) && Date.now() < startDateObj.getTime()) {
-      setError(`Entry blocked until exam starts (${startDateObj.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}).`);
+      toast.warning(`Entry blocked until exam starts (${startDateObj.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}).`);
       return;
     }
 
     try {
-      setError(null);
       const res = await axios.post(`/Participants/start/${participantId}`);
-      setMessage(res.data?.message || 'Exam started successfully!');
+      toast.success(res.data?.message || 'Exam started successfully!');
       window.location.href = `/exam-hall/${participantId}`;
     } catch (err: any) {
       const errDetail = err?.response?.data?.message || err?.response?.data || err?.message || 'Failed to start exam.';
-      setError(typeof errDetail === 'string' ? errDetail : JSON.stringify(errDetail));
+      toast.error(typeof errDetail === 'string' ? errDetail : JSON.stringify(errDetail));
     }
   };
 
@@ -234,44 +301,46 @@ export const ExamAssessment: React.FC = () => {
 
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     if (!isPdf) {
-      setError('Only PDF documents (.pdf) are allowed for offline answer sheet upload.');
+      toast.warning('Only PDF documents (.pdf) are allowed for offline answer sheet upload.');
       setSelectedPdfMap(prev => ({ ...prev, [participantId]: null }));
       return;
     }
 
-    setError(null);
     setSelectedPdfMap(prev => ({ ...prev, [participantId]: file }));
   };
 
   const handleUploadOfflinePdf = async (participantId: number, startDateObj: Date | null) => {
     if (startDateObj && !isNaN(startDateObj.getTime()) && Date.now() < startDateObj.getTime()) {
-      setError(`Submission blocked until exam starts (${startDateObj.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}).`);
+      toast.warning(`Submission blocked until exam starts (${startDateObj.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}).`);
       return;
     }
 
     const file = selectedPdfMap[participantId];
     if (!file) {
-      setError('Please select a PDF answer sheet file before uploading.');
+      toast.warning('Please select a PDF answer sheet file before uploading.');
       return;
     }
 
-    if (!window.confirm(`Upload "${file.name}" and submit your offline exam? No further changes will be allowed.`)) {
-      return;
-    }
+    const confirmed = await toast.confirm({
+      title: 'Submit Offline Answer Sheet',
+      message: `Upload "${file.name}" and submit your offline exam? No further changes will be allowed.`,
+      confirmText: 'Upload & Submit',
+      variant: 'primary',
+    });
+    if (!confirmed) return;
 
     try {
-      setError(null);
       setUploadingPdfMap(prev => ({ ...prev, [participantId]: true }));
 
       const res = await assessmentPortalServices.uploadOfflineScript(participantId, file);
 
-      setMessage(res?.message || 'Offline answer sheet PDF uploaded and submitted successfully!');
+      toast.success(res?.message || 'Offline answer sheet PDF uploaded and submitted successfully!');
       setSelectedPdfMap(prev => ({ ...prev, [participantId]: null }));
       fetchAssignedExams();
     } catch (err: any) {
       console.error('Offline PDF upload failed:', err?.response || err);
       const errDetail = err?.response?.data?.message || err?.response?.data || err?.message || 'Failed to upload PDF answer sheet.';
-      setError(typeof errDetail === 'string' ? errDetail : JSON.stringify(errDetail));
+      toast.error(typeof errDetail === 'string' ? errDetail : JSON.stringify(errDetail));
     } finally {
       setUploadingPdfMap(prev => ({ ...prev, [participantId]: false }));
     }
@@ -279,35 +348,111 @@ export const ExamAssessment: React.FC = () => {
 
   const handleViewResult = async (participantId: number) => {
     try {
-      setError(null);
       const res = await assessmentPortalServices.getMyResult(participantId);
       setExamResultData(res);
       setIsResultModalOpen(true);
     } catch (err: any) {
       const errDetail = err?.response?.data?.message || err?.response?.data || err?.message || 'Result not published or available yet.';
-      setError(typeof errDetail === 'string' ? errDetail : JSON.stringify(errDetail));
+      toast.error(typeof errDetail === 'string' ? errDetail : JSON.stringify(errDetail));
     }
   };
+
+  const sortedExams = [...assignedExams].sort(
+    (a, b) => getRecentInviteOrderValue(b) - getRecentInviteOrderValue(a)
+  );
+
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredExams = sortedExams.filter(item => {
+    const examObj = item.exam || item;
+    const participantId = item.participantId ?? item.ParticipantId ?? item.id;
+    const examId = item.examId || examObj.id || item.id || item.ExamId;
+    const examTitle = String(item.examName || item.ExamName || examObj.name || examObj.title || '').toLowerCase();
+    const syllabusTopic = String(examSyllabusMap[participantId] || examSyllabusMap[examId] || 'General Syllabus').toLowerCase();
+    const assignedByUser = String(
+      examAssignedByMap[participantId] ||
+      examAssignedByMap[examId] ||
+      item.assignedByName ||
+      item.AssignedByName ||
+      item.assignedByFullName ||
+      item.AssignedByFullName ||
+      item.assignedByUserName ||
+      item.AssignedByUserName ||
+      'Faculty / Admin'
+    ).toLowerCase();
+
+    if (normalizedSearch) {
+      const matchesText =
+        examTitle.includes(normalizedSearch) ||
+        syllabusTopic.includes(normalizedSearch) ||
+        assignedByUser.includes(normalizedSearch);
+      if (!matchesText) return false;
+    }
+
+    const participantType = Number(item.type ?? item.Type ?? examObj.type ?? PARTICIPANT_TYPE.Online);
+    const isOfflineExam = participantType === PARTICIPANT_TYPE.Offline;
+    if (modeFilter === 'online' && isOfflineExam) return false;
+    if (modeFilter === 'offline' && !isOfflineExam) return false;
+
+    if (statusFilter !== 'all') {
+      const rawParticipantStatus =
+        item.participantStatus ??
+        item.ParticipantStatus ??
+        (item.exam ? item.status : undefined);
+      const status = Number(rawParticipantStatus ?? PARTICIPANT_STATUS.Invited);
+      const endDateObj = examObj.endDate || item.endDate || item.EndDate
+        ? new Date(examObj.endDate || item.endDate || item.EndDate)
+        : null;
+
+      const isInvited = status === PARTICIPANT_STATUS.Invited;
+      const isAccepted = status === PARTICIPANT_STATUS.Accepted;
+      const isAttended = status === PARTICIPANT_STATUS.Attended;
+      const isCompleted = status === PARTICIPANT_STATUS.Completed;
+      const isSuspended = status === PARTICIPANT_STATUS.Suspended;
+      const isAbsent = status === PARTICIPANT_STATUS.Absent;
+      const isExpired = Boolean(endDateObj && !isNaN(endDateObj.getTime()) && endDateObj.getTime() < nowMs);
+      const isEffectiveAbsent = isAbsent || (isExpired && !isCompleted && !isAttended && !isSuspended);
+
+      if (statusFilter === 'invited' && (!isInvited || isExpired || isCompleted || isSuspended || isEffectiveAbsent)) {
+        return false;
+      }
+      if (statusFilter === 'active' && (!(isAccepted || isAttended) || isExpired || isCompleted || isEffectiveAbsent)) {
+        return false;
+      }
+      if (statusFilter === 'completed' && !isCompleted) {
+        return false;
+      }
+      if (statusFilter === 'closed') {
+        const isClosedOrAbsent = isSuspended || isEffectiveAbsent || (isExpired && !isCompleted);
+        if (!isClosedOrAbsent) return false;
+      }
+    }
+
+    return true;
+  });
+
+  const hasAssessmentFilters = Boolean(normalizedSearch || statusFilter !== 'all' || modeFilter !== 'all');
+
+  const totalPages = Math.max(1, Math.ceil(filteredExams.length / examsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * examsPerPage;
+  const paginatedExams = filteredExams.slice(startIndex, startIndex + examsPerPage);
 
   return (
     <div className="manage-page" style={{ padding: '30px', maxWidth: '1200px', margin: '0 auto' }}>
       <h2>Exam Assessment & Answering Portal</h2>
 
-      {message && <p className="manage-success" style={{ color: '#2e7d32', marginBottom: '15px' }}>{message}</p>}
-      {error && <p className="manage-error" style={{ color: '#dc3545', marginBottom: '15px' }}>{error}</p>}
-
       {/* --- RESULT POPUP MODAL --- */}
       {isResultModalOpen && (
         <div className="modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: '0', background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div className="modal-content" style={{ background: '#fff', padding: '30px', borderRadius: '16px', maxWidth: '650px', width: '90%', maxHeight: '85vh', overflowY: 'auto', boxShadow: '0 10px 30px rgba(0,0,0,0.2)', position: 'relative' }}>
-            <button 
-              onClick={() => setIsResultModalOpen(false)} 
+            <button
+              onClick={() => setIsResultModalOpen(false)}
               style={{ position: 'absolute', top: '15px', right: '20px', background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer' }}
             >
               &times;
             </button>
             <h3 style={{ color: '#375534', marginBottom: '16px' }}>📊 Exam Result & Evaluation</h3>
-            
+
             {examResultData ? (
               <div style={{ display: 'grid', gap: '15px', fontSize: '0.95rem', color: '#2b2a28' }}>
                 {/* Summary Section */}
@@ -332,6 +477,9 @@ export const ExamAssessment: React.FC = () => {
                   ) : (
                     (examResultData.breakdown || examResultData.Breakdown || []).map((item: any, idx: number) => {
                       const qTitle = item.questionTitle || item.QuestionTitle || `Question ${idx + 1}`;
+                      const qImageUrl = resolveBackendFileUrl(
+                        item.questionImageUrl ?? item.QuestionImageUrl ?? item.imageUrl ?? item.ImageUrl
+                      );
                       const awarded = item.awardedMarks ?? item.AwardedMarks ?? item.marks ?? item.Marks ?? 0;
                       const max = item.maxMarks ?? item.MaxMarks ?? 0;
                       const reason = item.reasonOfMarking || item.ReasonOfMarking || 'No feedback provided.';
@@ -344,6 +492,21 @@ export const ExamAssessment: React.FC = () => {
                               {awarded} / {max} Marks
                             </span>
                           </div>
+                          {qImageUrl && (
+                            <div style={{ margin: '8px 0' }}>
+                              <img
+                                src={qImageUrl}
+                                alt={qTitle}
+                                style={{
+                                  maxWidth: '100%',
+                                  maxHeight: '180px',
+                                  objectFit: 'contain',
+                                  borderRadius: '6px',
+                                  border: '1px solid rgba(0, 0, 0, 0.08)',
+                                }}
+                              />
+                            </div>
+                          )}
                           <p style={{ fontSize: '0.85rem', color: '#555', margin: 0 }}>
                             <strong>Reason / Feedback:</strong> {reason}
                           </p>
@@ -357,8 +520,8 @@ export const ExamAssessment: React.FC = () => {
               <p>Loading result details...</p>
             )}
 
-            <button 
-              onClick={() => setIsResultModalOpen(false)} 
+            <button
+              onClick={() => setIsResultModalOpen(false)}
               style={{ marginTop: '20px', width: '100%', background: '#375534', color: '#fff', border: 'none', padding: '10px', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}
             >
               Close
@@ -368,258 +531,491 @@ export const ExamAssessment: React.FC = () => {
       )}
 
       <div className="manage-card" style={{ background: 'rgba(255, 255, 255, 0.65)', backdropFilter: 'blur(10px)', borderRadius: '16px', padding: '24px', boxShadow: '0 8px 32px rgba(0,0,0,0.05)' }}>
-        <h3 style={{ marginBottom: '20px', color: '#375534' }}>My Assigned Exams</h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+          <h3 style={{ margin: 0, color: '#375534' }}>My Assigned Exams</h3>
+          <div style={{ position: 'relative', flex: '0 1 320px', minWidth: '220px' }}>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Search exam, syllabus, or instructor..."
+              aria-label="Search assigned exams"
+              style={{
+                width: '100%',
+                padding: '8px 30px 8px 14px',
+                borderRadius: '12px',
+                border: '1px solid rgba(55, 85, 52, 0.22)',
+                background: 'rgba(255, 255, 255, 0.78)',
+                color: '#2b2a28',
+                fontSize: '0.9rem',
+                outline: 'none',
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                style={{
+                  position: 'absolute',
+                  right: '8px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'none',
+                  border: 'none',
+                  color: '#6b6252',
+                  cursor: 'pointer',
+                  fontSize: '1rem',
+                  lineHeight: 1,
+                }}
+              >
+                &times;
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Frosted-Glass Status & Mode Filter Bar */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+            padding: '10px 14px',
+            marginBottom: '20px',
+            borderRadius: '14px',
+            background: 'rgba(255, 255, 255, 0.45)',
+            border: '1px solid rgba(55, 85, 52, 0.14)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            {(
+              [
+                { key: 'all', label: 'All' },
+                { key: 'invited', label: 'Invited' },
+                { key: 'active', label: 'Active' },
+                { key: 'completed', label: 'Completed' },
+                { key: 'closed', label: 'Closed / Absent' },
+              ] as const
+            ).map(tab => {
+              const active = statusFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.key)}
+                  style={{
+                    padding: '4px 12px',
+                    borderRadius: '999px',
+                    border: active ? '1px solid #375534' : '1px solid rgba(55, 85, 52, 0.18)',
+                    background: active ? '#375534' : 'rgba(255, 255, 255, 0.65)',
+                    color: active ? '#f7f9f4' : '#3b3730',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            {(
+              [
+                { key: 'all', label: 'All Modes' },
+                { key: 'online', label: 'Online' },
+                { key: 'offline', label: 'Offline' },
+              ] as const
+            ).map(mode => {
+              const active = modeFilter === mode.key;
+              return (
+                <button
+                  key={mode.key}
+                  type="button"
+                  onClick={() => setModeFilter(mode.key)}
+                  style={{
+                    padding: '4px 11px',
+                    borderRadius: '999px',
+                    border: active ? '1px solid #2f6f3e' : '1px solid rgba(55, 85, 52, 0.18)',
+                    background: active ? 'rgba(46, 125, 50, 0.16)' : 'rgba(255, 255, 255, 0.65)',
+                    color: active ? '#1f5a24' : '#3b3730',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {mode.label}
+                </button>
+              );
+            })}
+
+            {hasAssessmentFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setStatusFilter('all');
+                  setModeFilter('all');
+                }}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(201, 42, 42, 0.25)',
+                  background: 'rgba(255, 255, 255, 0.72)',
+                  color: '#9b2f25',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
 
         {loading ? (
           <p>Loading assigned exams...</p>
         ) : (
-          <div style={{ display: 'grid', gap: '20px' }}>
-            {assignedExams.map((item, idx) => {
-              const examObj = item.exam || item;
-              const participantId = item.participantId ?? item.ParticipantId ?? item.id;
-              const examId = item.examId || examObj.id || item.id || item.ExamId;
-              const examTitle = item.examName || item.ExamName || examObj.name || examObj.title || 'Untitled Exam';
-              const participantType = Number(item.type ?? item.Type ?? examObj.type ?? PARTICIPANT_TYPE.Online);
-              const isOfflineExam = participantType === PARTICIPANT_TYPE.Offline;
-              
-              const startDateObj = examObj.startDate || item.startDate || item.StartDate ? new Date(examObj.startDate || item.startDate || item.StartDate) : null;
-              const endDateObj = examObj.endDate || item.endDate || item.EndDate ? new Date(examObj.endDate || item.endDate || item.EndDate) : null;
-              
-              const startDateStr = startDateObj && !isNaN(startDateObj.getTime()) ? startDateObj.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'N/A';
-              const endDateStr = endDateObj && !isNaN(endDateObj.getTime()) ? endDateObj.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'N/A';
+          <>
+            <div style={{ display: 'grid', gap: '20px' }}>
+              {paginatedExams.map((item, idx) => {
+                const examObj = item.exam || item;
+                const participantId = item.participantId ?? item.ParticipantId ?? item.id;
+                const examId = item.examId || examObj.id || item.id || item.ExamId;
+                const examTitle = item.examName || item.ExamName || examObj.name || examObj.title || 'Untitled Exam';
+                const participantType = Number(item.type ?? item.Type ?? examObj.type ?? PARTICIPANT_TYPE.Online);
+                const isOfflineExam = participantType === PARTICIPANT_TYPE.Offline;
 
-              // Safely lookup syllabus topic by participantId or examId
-              const syllabusTopic = 
-                examSyllabusMap[participantId] || 
-                examSyllabusMap[examId] || 
-                'General Syllabus';
+                const startDateObj = examObj.startDate || item.startDate || item.StartDate ? new Date(examObj.startDate || item.startDate || item.StartDate) : null;
+                const endDateObj = examObj.endDate || item.endDate || item.EndDate ? new Date(examObj.endDate || item.endDate || item.EndDate) : null;
 
-              const assignedByUser = examAssignedByMap[examId] || examAssignedByMap[participantId] || 'Faculty / Admin';
+                const startDateStr = startDateObj && !isNaN(startDateObj.getTime()) ? startDateObj.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'N/A';
+                const endDateStr = endDateObj && !isNaN(endDateObj.getTime()) ? endDateObj.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'N/A';
 
-              const status = item.participantStatus ?? item.ParticipantStatus ?? item.status ?? examObj.status ?? PARTICIPANT_STATUS.Invited;
-              const resultStatus = item.resultStatus ?? item.ResultStatus ?? RESULT_STATUS.Inactive;
+                const syllabusTopic =
+                  examSyllabusMap[participantId] ||
+                  examSyllabusMap[examId] ||
+                  'General Syllabus';
 
-              const isInvited = status === PARTICIPANT_STATUS.Invited;
-              const isAcceptedOrAttended =
-                status === PARTICIPANT_STATUS.Accepted || status === PARTICIPANT_STATUS.Attended;
-              const isCompleted = status === PARTICIPANT_STATUS.Completed;
-              const isSuspended = status === PARTICIPANT_STATUS.Suspended;
-              const isAbsent = status === PARTICIPANT_STATUS.Absent;
-              const canViewResult = isCompleted && resultStatus === RESULT_STATUS.Published;
-              const isExpired = Boolean(endDateObj && !isNaN(endDateObj.getTime()) && endDateObj.getTime() < nowMs);
-              const timeUntilStartMs = startDateObj && !isNaN(startDateObj.getTime())
-                ? startDateObj.getTime() - nowMs
-                : 0;
-              const isWaitingForStart = timeUntilStartMs > 0;
+                const assignedByUser =
+                  examAssignedByMap[participantId] ||
+                  examAssignedByMap[examId] ||
+                  item.assignedByName ||
+                  item.AssignedByName ||
+                  item.assignedByFullName ||
+                  item.AssignedByFullName ||
+                  item.assignedByUserName ||
+                  item.AssignedByUserName ||
+                  'Faculty / Admin';
 
-              const selectedPdf = selectedPdfMap[participantId] || null;
-              const isUploadingPdf = Boolean(uploadingPdfMap[participantId]);
+                const rawParticipantStatus =
+                  item.participantStatus ??
+                  item.ParticipantStatus ??
+                  (item.exam ? item.status : undefined);
+                const status = Number(rawParticipantStatus ?? PARTICIPANT_STATUS.Invited);
+                const resultStatus = Number(item.resultStatus ?? item.ResultStatus ?? RESULT_STATUS.Inactive);
 
-              return (
-                <div 
-                  key={participantId || idx} 
-                  style={{ 
-                    background: 'rgba(255, 255, 255, 0.85)', 
-                    borderRadius: '12px', 
-                    padding: '20px 24px', 
-                    border: '1px solid rgba(55, 85, 52, 0.15)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
-                    position: 'relative'
-                  }}
-                >
-                  {/* Status Badge */}
-                  <div style={{ position: 'absolute', top: '20px', right: '24px' }}>
-                    {isCompleted ? (
-                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#2e7d32', background: 'rgba(46, 125, 50, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Completed</span>
-                    ) : isSuspended ? (
-                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#dc3545', background: 'rgba(220, 53, 69, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Suspended</span>
-                    ) : isAbsent ? (
-                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#dc3545', background: 'rgba(220, 53, 69, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Absent</span>
-                    ) : status === PARTICIPANT_STATUS.Attended ? (
-                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1d4ed8', background: 'rgba(29, 78, 216, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>In Progress</span>
-                    ) : status === PARTICIPANT_STATUS.Accepted ? (
-                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#2e7d32', background: 'rgba(46, 125, 50, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Accepted</span>
-                    ) : isExpired ? (
-                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#dc3545', background: 'rgba(220, 53, 69, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Expired</span>
-                    ) : (
-                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#d97706', background: 'rgba(217, 119, 6, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Invited</span>
-                    )}
-                  </div>
+                const isInvited = status === PARTICIPANT_STATUS.Invited;
+                const isAccepted = status === PARTICIPANT_STATUS.Accepted;
+                const isAttended = status === PARTICIPANT_STATUS.Attended;
+                const isCompleted = status === PARTICIPANT_STATUS.Completed;
+                const isSuspended = status === PARTICIPANT_STATUS.Suspended;
+                const isAbsent = status === PARTICIPANT_STATUS.Absent;
+                const isExpired = Boolean(endDateObj && !isNaN(endDateObj.getTime()) && endDateObj.getTime() < nowMs);
+                const isEffectiveAbsent = isAbsent || (isExpired && !isCompleted && !isAttended && !isSuspended);
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', paddingRight: '110px' }}>
-                    <h4 style={{ fontSize: '1.2rem', margin: 0, color: '#2b2a28' }}>{examTitle}</h4>
-                    <span
-                      style={{
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        padding: '3px 10px',
-                        borderRadius: '999px',
-                        background: isOfflineExam ? 'rgba(180, 83, 9, 0.12)' : 'rgba(46, 125, 50, 0.12)',
-                        color: isOfflineExam ? '#b45309' : '#2e7d32',
-                        border: isOfflineExam ? '1px solid rgba(180, 83, 9, 0.28)' : '1px solid rgba(46, 125, 50, 0.25)',
-                      }}
-                    >
-                      {isOfflineExam ? 'Offline Exam' : 'Online Exam'}
-                    </span>
-                  </div>
-                  
-                  <div style={{ fontSize: '0.95rem', color: '#375534' }}>
-                    <strong>Syllabus:</strong> {syllabusTopic}
-                  </div>
+                const canViewResult = isCompleted && resultStatus === RESULT_STATUS.Published;
+                const canEnterExam = (isAccepted || isAttended) && !isExpired && !isCompleted && !isEffectiveAbsent;
+                const timeUntilStartMs = startDateObj && !isNaN(startDateObj.getTime())
+                  ? startDateObj.getTime() - nowMs
+                  : 0;
+                const isWaitingForStart = timeUntilStartMs > 0;
 
-                  <div style={{ fontSize: '0.9rem', color: '#6b6252' }}>
-                    <strong>Assigned By:</strong> {assignedByUser}
-                  </div>
+                const selectedPdf = selectedPdfMap[participantId] || null;
+                const isUploadingPdf = Boolean(uploadingPdfMap[participantId]);
 
-                  <div style={{ fontSize: '0.85rem', color: '#6b6252' }}>
-                    Starts: {startDateStr} | Ends: {endDateStr}
-                  </div>
+                return (
+                  <div
+                    key={participantId || idx}
+                    style={{
+                      background: 'rgba(255, 255, 255, 0.85)',
+                      borderRadius: '12px',
+                      padding: '20px 24px',
+                      border: '1px solid rgba(55, 85, 52, 0.15)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                      position: 'relative'
+                    }}
+                  >
+                    {/* Raw ParticipantStatus Badge */}
+                    <div style={{ position: 'absolute', top: '20px', right: '24px' }}>
+                      {isCompleted ? (
+                        <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#2e7d32', background: 'rgba(46, 125, 50, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Completed</span>
+                      ) : isEffectiveAbsent ? (
+                        <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#dc3545', background: 'rgba(220, 53, 69, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Absent</span>
+                      ) : isSuspended ? (
+                        <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#dc3545', background: 'rgba(220, 53, 69, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Suspended</span>
+                      ) : isAttended ? (
+                        <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1d4ed8', background: 'rgba(29, 78, 216, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>In Progress</span>
+                      ) : isAccepted ? (
+                        <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#2e7d32', background: 'rgba(46, 125, 50, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Accepted</span>
+                      ) : isExpired ? (
+                        <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#dc3545', background: 'rgba(220, 53, 69, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Expired</span>
+                      ) : (
+                        <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#d97706', background: 'rgba(217, 119, 6, 0.1)', padding: '4px 12px', borderRadius: '20px' }}>Invited</span>
+                      )}
+                    </div>
 
-                  {/* Actions */}
-                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginTop: '8px' }}>
-                    {isInvited && !isExpired && !isCompleted && !isSuspended && !isAbsent && (
-                      <>
-                        <button 
-                          onClick={() => handleAccept(participantId)}
-                          style={{ background: '#d97706', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
-                        >
-                          Accept Invitation
-                        </button>
-                        <button 
-                          onClick={() => handleDecline(participantId)}
-                          style={{ background: '#dc3545', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
-                        >
-                          Decline
-                        </button>
-                      </>
-                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', paddingRight: '110px' }}>
+                      <h4 style={{ fontSize: '1.2rem', margin: 0, color: '#2b2a28' }}>{examTitle}</h4>
+                      <span
+                        style={{
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          padding: '3px 10px',
+                          borderRadius: '999px',
+                          background: isOfflineExam ? 'rgba(180, 83, 9, 0.12)' : 'rgba(46, 125, 50, 0.12)',
+                          color: isOfflineExam ? '#b45309' : '#2e7d32',
+                          border: isOfflineExam ? '1px solid rgba(180, 83, 9, 0.28)' : '1px solid rgba(46, 125, 50, 0.25)',
+                        }}
+                      >
+                        {isOfflineExam ? 'Offline Exam' : 'Online Exam'}
+                      </span>
+                    </div>
 
-                    {isAcceptedOrAttended && !isExpired && !isCompleted && (
-                      isWaitingForStart ? (
-                        <div
-                          style={{
-                            background: 'rgba(217, 119, 6, 0.12)',
-                            border: '1px solid rgba(217, 119, 6, 0.35)',
-                            color: '#b45309',
-                            padding: '8px 16px',
-                            borderRadius: '8px',
-                            fontWeight: 600,
-                            fontSize: '0.9rem',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '8px'
-                          }}
-                        >
-                          <span>🔒 Entry Locked — Starts in:</span>
-                          <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>
-                            {formatCountdown(timeUntilStartMs)}
-                          </span>
-                        </div>
-                      ) : isOfflineExam ? (
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            flexWrap: 'wrap',
-                            gap: '10px',
-                            padding: '10px 14px',
-                            borderRadius: '10px',
-                            background: 'rgba(55, 85, 52, 0.06)',
-                            border: '1px dashed rgba(55, 85, 52, 0.3)',
-                            width: '100%'
-                          }}
-                        >
-                          <label
+                    <div style={{ fontSize: '0.95rem', color: '#375534' }}>
+                      <strong>Syllabus:</strong> {syllabusTopic}
+                    </div>
+
+                    <div style={{ fontSize: '0.9rem', color: '#6b6252' }}>
+                      <strong>Assigned By:</strong> {assignedByUser}
+                    </div>
+
+                    <div style={{ fontSize: '0.85rem', color: '#6b6252' }}>
+                      Starts: {startDateStr} | Ends: {endDateStr}
+                    </div>
+
+                    {/* Actions */}
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginTop: '8px' }}>
+                      {isInvited && !isExpired && !isCompleted && !isSuspended && !isEffectiveAbsent && (
+                        <>
+                          <button
+                            onClick={() => handleAccept(participantId)}
+                            style={{ background: '#d97706', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
+                          >
+                            Accept Invitation
+                          </button>
+                          <button
+                            onClick={() => handleDecline(participantId)}
+                            style={{ background: '#dc3545', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
+                          >
+                            Decline
+                          </button>
+                        </>
+                      )}
+
+                      {canEnterExam && (
+                        isWaitingForStart ? (
+                          <div
                             style={{
-                              background: '#fff',
-                              color: '#375534',
-                              border: '1px solid rgba(55, 85, 52, 0.35)',
-                              padding: '7px 14px',
+                              background: 'rgba(217, 119, 6, 0.12)',
+                              border: '1px solid rgba(217, 119, 6, 0.35)',
+                              color: '#b45309',
+                              padding: '8px 16px',
                               borderRadius: '8px',
-                              cursor: isUploadingPdf ? 'not-allowed' : 'pointer',
                               fontWeight: 600,
-                              fontSize: '0.88rem',
+                              fontSize: '0.9rem',
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: '6px'
+                              gap: '8px'
                             }}
                           >
-                            <span>📎 Choose Answer Sheet (PDF)</span>
-                            <input
-                              type="file"
-                              accept="application/pdf,.pdf"
-                              disabled={isUploadingPdf}
-                              onChange={(e) => handlePdfFileChange(participantId, e.target.files?.[0] || null)}
-                              style={{ display: 'none' }}
-                            />
-                          </label>
-
-                          {selectedPdf && (
-                            <span style={{ fontSize: '0.85rem', color: '#2b2a28', fontWeight: 500 }}>
-                              {selectedPdf.name} ({(selectedPdf.size / (1024 * 1024)).toFixed(2)} MB)
+                            <span>🔒 Entry Locked — Starts in:</span>
+                            <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>
+                              {formatCountdown(timeUntilStartMs)}
                             </span>
-                          )}
-
-                          <button
-                            onClick={() => handleUploadOfflinePdf(participantId, startDateObj)}
-                            disabled={!selectedPdf || isUploadingPdf}
+                          </div>
+                        ) : isOfflineExam ? (
+                          <div
                             style={{
-                              background: !selectedPdf || isUploadingPdf ? '#9ca3af' : '#2e7d32',
-                              color: '#fff',
-                              border: 'none',
-                              padding: '8px 18px',
-                              borderRadius: '8px',
-                              cursor: !selectedPdf || isUploadingPdf ? 'not-allowed' : 'pointer',
-                              fontWeight: 600,
-                              fontSize: '0.9rem'
+                              display: 'flex',
+                              alignItems: 'center',
+                              flexWrap: 'wrap',
+                              gap: '10px',
+                              padding: '10px 14px',
+                              borderRadius: '10px',
+                              background: 'rgba(55, 85, 52, 0.06)',
+                              border: '1px dashed rgba(55, 85, 52, 0.3)',
+                              width: '100%'
                             }}
                           >
-                            {isUploadingPdf ? 'Uploading PDF...' : '📤 Upload & Submit PDF'}
+                            <label
+                              style={{
+                                background: '#fff',
+                                color: '#375534',
+                                border: '1px solid rgba(55, 85, 52, 0.35)',
+                                padding: '7px 14px',
+                                borderRadius: '8px',
+                                cursor: isUploadingPdf ? 'not-allowed' : 'pointer',
+                                fontWeight: 600,
+                                fontSize: '0.88rem',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px'
+                              }}
+                            >
+                              <span>📎 Choose Answer Sheet (PDF)</span>
+                              <input
+                                type="file"
+                                accept="application/pdf,.pdf"
+                                disabled={isUploadingPdf}
+                                onChange={(e) => handlePdfFileChange(participantId, e.target.files?.[0] || null)}
+                                style={{ display: 'none' }}
+                              />
+                            </label>
+
+                            {selectedPdf && (
+                              <span style={{ fontSize: '0.85rem', color: '#2b2a28', fontWeight: 500 }}>
+                                {selectedPdf.name} ({(selectedPdf.size / (1024 * 1024)).toFixed(2)} MB)
+                              </span>
+                            )}
+
+                            <button
+                              onClick={() => handleUploadOfflinePdf(participantId, startDateObj)}
+                              disabled={!selectedPdf || isUploadingPdf}
+                              style={{
+                                background: !selectedPdf || isUploadingPdf ? '#9ca3af' : '#2e7d32',
+                                color: '#fff',
+                                border: 'none',
+                                padding: '8px 18px',
+                                borderRadius: '8px',
+                                cursor: !selectedPdf || isUploadingPdf ? 'not-allowed' : 'pointer',
+                                fontWeight: 600,
+                                fontSize: '0.9rem'
+                              }}
+                            >
+                              {isUploadingPdf ? 'Uploading PDF...' : '📤 Upload & Submit PDF'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => handleStartExam(participantId, startDateObj)}
+                            style={{ background: '#2e7d32', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
+                          >
+                            🚀 Start Exam / Enter Hall
                           </button>
-                        </div>
-                      ) : (
-                        <button 
-                          onClick={() => handleStartExam(participantId, startDateObj)}
-                          style={{ background: '#2e7d32', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
+                        )
+                      )}
+
+                      {canViewResult && (
+                        <button
+                          onClick={() => handleViewResult(participantId)}
+                          style={{ background: '#375534', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
                         >
-                          🚀 Start Exam / Enter Hall
+                          View Result
                         </button>
-                      )
-                    )}
+                      )}
 
-                    {canViewResult && (
-                      <button 
-                        onClick={() => handleViewResult(participantId)}
-                        style={{ background: '#375534', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
-                      >
-                        View Result
-                      </button>
-                    )}
+                      {isCompleted && !canViewResult && (
+                        <div style={{ fontSize: '0.85rem', color: '#6b6252', fontStyle: 'italic' }}>
+                          {isOfflineExam
+                            ? 'Answer sheet PDF submitted. Result is not published yet.'
+                            : 'Submitted. Result is not published yet.'}
+                        </div>
+                      )}
 
-                    {isCompleted && !canViewResult && (
-                      <div style={{ fontSize: '0.85rem', color: '#6b6252', fontStyle: 'italic' }}>
-                        {isOfflineExam
-                          ? 'Answer sheet PDF submitted. Result is not published yet.'
-                          : 'Submitted. Result is not published yet.'}
-                      </div>
-                    )}
+                      {isEffectiveAbsent && (
+                        <div style={{ fontSize: '0.85rem', color: '#dc3545', fontStyle: 'italic' }}>
+                          Exam deadline passed without completion. Marked as Absent.
+                        </div>
+                      )}
 
-                    {isExpired && !isCompleted && !isSuspended && !isAbsent && (
-                      <div style={{ fontSize: '0.85rem', color: '#dc3545', fontStyle: 'italic' }}>
-                        Exam session expired. Entry is closed.
-                      </div>
-                    )}
+                      {isExpired && !isCompleted && !isSuspended && !isEffectiveAbsent && (
+                        <div style={{ fontSize: '0.85rem', color: '#dc3545', fontStyle: 'italic' }}>
+                          Exam session expired. Entry is closed.
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
 
-            {assignedExams.length === 0 && (
-              <p style={{ textAlign: 'center', color: '#6b6252', fontStyle: 'italic' }}>No assigned exams found.</p>
+              {paginatedExams.length === 0 && (
+                <p style={{ textAlign: 'center', color: '#6b6252', fontStyle: 'italic' }}>
+                  {hasAssessmentFilters
+                    ? 'No assigned exams match your current search or filters.'
+                    : 'No assigned exams found.'}
+                </p>
+              )}
+            </div>
+
+            {filteredExams.length > examsPerPage && (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  marginTop: '20px',
+                  paddingTop: '14px',
+                  borderTop: '1px solid rgba(55, 85, 52, 0.14)',
+                  fontSize: '0.84rem',
+                  color: '#4a453b',
+                }}
+              >
+                <span>
+                  Showing <strong>{startIndex + 1}</strong>–<strong>{Math.min(startIndex + examsPerPage, filteredExams.length)}</strong> of <strong>{filteredExams.length}</strong>
+                </span>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    disabled={safePage <= 1}
+                    style={{
+                      padding: '5px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(55, 85, 52, 0.25)',
+                      background: safePage <= 1 ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.72)',
+                      color: safePage <= 1 ? '#8c8578' : '#1f241d',
+                      fontWeight: 600,
+                      cursor: safePage <= 1 ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    &larr; Prev
+                  </button>
+
+                  <span style={{ fontWeight: 600, color: '#375534', padding: '0 4px' }}>
+                    Page {safePage} of {totalPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    disabled={safePage >= totalPages}
+                    style={{
+                      padding: '5px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(55, 85, 52, 0.25)',
+                      background: safePage >= totalPages ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.72)',
+                      color: safePage >= totalPages ? '#8c8578' : '#1f241d',
+                      fontWeight: 600,
+                      cursor: safePage >= totalPages ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    Next &rarr;
+                  </button>
+                </div>
+              </div>
             )}
-          </div>
+          </>
         )}
       </div>
     </div>
