@@ -1,6 +1,6 @@
 // src/Services/gradingServices.ts
 import axios from '../interceptor';
-import { SaveEvaluationRequest, SubmissionReviewResponse } from '../Models/GradingModel';
+import { SaveEvaluationRequest, SubmissionReviewResponse } from '../Models/gradingModel';
 
 export const GradingServices = {
   // 1. Get all pending submissions for an exam
