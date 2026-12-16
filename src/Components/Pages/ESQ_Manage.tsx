@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import plainAxios from 'axios';
 import axios from '../../interceptor';
 import { examServices } from '../../Services/examServices';
 import { syllabusServices } from '../../Services/syllabusServices';
@@ -764,10 +765,12 @@ export const ESQ_Manage: React.FC = () => {
       const promptStr = `Generate questions for examId:${selectedExamForQuestions} and setId:${selectedSetId}, rules: ${aiPrompt}`;
       const aiBaseUrl = (import.meta.env.VITE_AI_FUNCTION_URL || AZURE_AI_FUNCTION_URL).replace(/\/+$/, '');
 
-      const response = await axios.post(
-        `${aiBaseUrl}/api/generate-questions?q=${encodeURIComponent(promptStr)}`,
-        {},
-        { timeout: 60000 }
+      const response = await plainAxios.get(
+        `${aiBaseUrl}/api/generate-questions`,
+        {
+          params: { q: promptStr },
+          timeout: 60000,
+        }
       );
 
       if (response.data && response.data.success) {
