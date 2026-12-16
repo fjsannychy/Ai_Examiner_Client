@@ -19,6 +19,8 @@ const SYLLABUS_EDIT_BTN_COLOR = '#375534';
 const SYLLABUS_EXCLUDE_BTN_COLOR = '#d97706';
 const SYLLABUS_ACTIVATE_BTN_COLOR = '#2f6f3e';
 
+const AZURE_BACKEND_URL = 'https://aiexaminerwebapp-bjcwggf3dmgydse6.canadacentral-01.azurewebsites.net';
+
 const formatLocalDateTimeInput = (value?: string | Date | null): string => {
   if (!value) return '';
   const date = new Date(value);
@@ -775,9 +777,10 @@ export const ESQ_Manage: React.FC = () => {
       setAiLoading(true);
 
       const promptStr = `Generate questions for examId:${selectedExamForQuestions} and setId:${selectedSetId}, rules: ${aiPrompt}`;
+      const aiBaseUrl = (import.meta.env.VITE_AI_FUNCTION_URL || AZURE_BACKEND_URL).replace(/\/+$/, '');
 
       const response = await axios.post(
-        `http://localhost:7165/api/generate-questions?q=${encodeURIComponent(promptStr)}`,
+        `${aiBaseUrl}/api/generate-questions?q=${encodeURIComponent(promptStr)}`,
         {},
         { timeout: 60000 }
       );
@@ -1071,7 +1074,7 @@ export const ESQ_Manage: React.FC = () => {
   const paginatedExams = safeExams.slice(examStartIndex, examStartIndex + examsPerPage);
 
   // Backend origin for resolving relative image paths (/uploads/questions/...)
-  const backendOrigin = 'https://localhost:7240';
+  const backendOrigin = AZURE_BACKEND_URL;
 
   return (
     <div className="manage-page">
@@ -1433,7 +1436,6 @@ export const ESQ_Manage: React.FC = () => {
                                   <path d="M12 20h9" />
                                   <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
                                 </svg>
-                                {/*<span>Edit</span>*/}
                               </button>
                               <button
                                 type="button"
@@ -1471,7 +1473,6 @@ export const ESQ_Manage: React.FC = () => {
                                   <path d="M14 11v6" />
                                   <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
                                 </svg>
-                                {/*<span>Delete</span>*/}
                               </button>
                             </div>
                           </td>
@@ -1574,7 +1575,6 @@ export const ESQ_Manage: React.FC = () => {
               <span>All Exams</span>
             </button>
 
-            {/* **SUB-TABS NAVIGATION BAR** */}
             <div className="esq-subtabs">
               <button
                 onClick={() => setActiveTab('exams')}
@@ -1599,7 +1599,6 @@ export const ESQ_Manage: React.FC = () => {
             </div>
           </div>
 
-          {/* **TAB 1: EXAM CONFIGURATOR FORM** */}
           {activeTab === 'exams' && (
             <div className="manage-card">
               <h3>{editingExamId ? 'Edit Exam' : 'Exam Configurator'}</h3>
@@ -1639,7 +1638,6 @@ export const ESQ_Manage: React.FC = () => {
             </div>
           )}
 
-          {/* **TAB 2: SYLLABUS MANAGEMENT & MODAL** */}
           {activeTab === 'syllabus' && (
             <div>
               <div className="manage-field">
@@ -1649,7 +1647,6 @@ export const ESQ_Manage: React.FC = () => {
                 </select>
               </div>
 
-              {/* **SINGLE UNIFIED GLASS CARD FOR SYLLABUS HEADER, UPLOAD BUTTON, FILTERS & LIST** */}
               <div
                 className="manage-card"
                 style={{
@@ -1911,7 +1908,6 @@ export const ESQ_Manage: React.FC = () => {
             </div>
           )}
 
-          {/* **TAB 3: READ-ONLY UGC MARKS & CGPA DISTRIBUTION FOR SELECTED EXAM** */}
           {activeTab === 'grades' && (
             <div>
               <div className="manage-field">
@@ -1993,7 +1989,6 @@ export const ESQ_Manage: React.FC = () => {
             </div>
           )}
 
-          {/* **TAB 4: QUESTIONS, SETS, AI GENERATOR & PREVIEW** */}
           {activeTab === 'questions' && (
             <div>
               <div className="manage-field">
@@ -2003,7 +1998,6 @@ export const ESQ_Manage: React.FC = () => {
                 </select>
               </div>
 
-              {/* **SYLLABUS REFERENCE GUIDE CARD** */}
               <div className="manage-card" style={{ background: 'rgba(245, 240, 230, 0.7)', marginBottom: '20px', border: '1px solid rgba(120,90,30,0.2)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setShowSyllabusRef(!showSyllabusRef)}>
                   <h4 style={{ margin: 0, color: '#375534' }}>📚 Syllabus Reference Guide (For Question Authoring)</h4>
@@ -2032,7 +2026,6 @@ export const ESQ_Manage: React.FC = () => {
                 )}
               </div>
 
-              {/* **QUESTION SETS & AUTHORING MODE SWITCHER CARD** */}
               <div className="manage-card">
                 <h3>Question Sets & Authoring</h3>
                 <form onSubmit={handleCreateQuestionSet} className="manage-row" style={{ marginBottom: '20px' }}>
@@ -2095,7 +2088,6 @@ export const ESQ_Manage: React.FC = () => {
                 </div>
               </div>
 
-              {/* **AI AGENT QUESTION GENERATOR CARD** */}
               {(questionAuthoringMode === 'ai' || questionAuthoringMode === 'both') && (
                 <div
                   ref={aiGeneratorCardRef}
@@ -2139,7 +2131,6 @@ export const ESQ_Manage: React.FC = () => {
                 </div>
               )}
 
-              {/* **MANUAL QUESTION AUTHORING / EDITING FORM** */}
               {(questionAuthoringMode === 'manual' || questionAuthoringMode === 'both') && (
                 <div id="manual-question-authoring-card" className="manage-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
@@ -2189,7 +2180,6 @@ export const ESQ_Manage: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* **OPTIONS & PER-OPTION IMAGE UPLOAD ROWS (NEW QUESTIONS)** */}
                       {!editingQuestionId && (questionType === 1 || questionType === 2) && (
                         <div style={{ margin: '15px 0', padding: '16px', background: 'rgba(255,255,255,0.45)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.7)' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
@@ -2228,7 +2218,6 @@ export const ESQ_Manage: React.FC = () => {
                         </div>
                       )}
 
-                      {/* **MAIN QUESTION IMAGE UPLOAD INPUT** */}
                       <div>
                         <label>{editingQuestionId ? 'Replace Image (optional)' : 'Attach Image (optional)'}</label>
                         <input type="file" accept=".jpg,.jpeg,.png,.webp,image/*" onChange={e => setQuestionImage(e.target.files ? e.target.files[0] : null)} />
@@ -2242,7 +2231,6 @@ export const ESQ_Manage: React.FC = () => {
                 </div>
               )}
 
-              {/* **CREATED QUESTIONS & OPTION IMAGES PREVIEW LIST (SHOWN ON VIEW QUESTIONS)** */}
               {showQuestionsList && (
                 <div ref={questionsListCardRef} className="manage-card" style={{ marginTop: '20px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>

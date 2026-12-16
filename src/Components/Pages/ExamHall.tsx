@@ -8,13 +8,14 @@ import type { ExamPaperResponse, SavedAnswerResponseDto, SaveAnswerDto } from '.
 import '../../Styles/ExamHall.css';
 
 const DEFAULT_DURATION_SECONDS = 5400; // Fallback: 1.5 hours in seconds
+const AZURE_BACKEND_URL = 'https://aiexaminerwebapp-bjcwggf3dmgydse6.canadacentral-01.azurewebsites.net';
 
 const resolveMediaUrl = (url?: string | null): string | null => {
   if (!url || !url.trim()) return null;
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
     return url;
   }
-  const baseUrl = (import.meta.env.VITE_API_BASE_URL || 'https://localhost:7240').replace(/\/+$/, '');
+  const baseUrl = (import.meta.env.VITE_API_BASE_URL || AZURE_BACKEND_URL).replace(/\/+$/, '');
   return `${baseUrl}/${url.replace(/^\/+/, '')}`;
 };
 

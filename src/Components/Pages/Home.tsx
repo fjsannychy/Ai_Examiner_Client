@@ -10,7 +10,7 @@ import { GradingServices } from '../../Services/gradingServices';
 import LandingPage from './LandingPage';
 import '../../Styles/Home.css';
 
-const API_BASE_URL = "https://localhost:7240";
+const API_BASE_URL = "https://aiexaminerwebapp-bjcwggf3dmgydse6.canadacentral-01.azurewebsites.net";
 
 interface AssessmentStats {
   invited: number;
