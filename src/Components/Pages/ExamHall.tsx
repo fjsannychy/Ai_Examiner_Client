@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { AppConstants } from '../../AppConstants';
 import { assessmentPortalServices } from '../../Services/assessmentPortalServices';
 import { AuthService } from '../../Services/authServices';
 import { useToast } from './GlassToast';
@@ -15,7 +14,8 @@ const resolveMediaUrl = (url?: string | null): string | null => {
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
     return url;
   }
-  return `${AppConstants.FileServerUrl}/${url.replace(/^\/+/, '')}`;
+  const baseUrl = (import.meta.env.VITE_API_BASE_URL || 'https://localhost:7240').replace(/\/+$/, '');
+  return `${baseUrl}/${url.replace(/^\/+/, '')}`;
 };
 
 const parseExamTimestamp = (rawDate: any): number => {
@@ -25,6 +25,7 @@ const parseExamTimestamp = (rawDate: any): number => {
   if (typeof rawDate === 'string') {
     const trimmed = rawDate.trim();
     if (!trimmed) return NaN;
+    // If ISO string has no timezone indicator (Z or +HH:MM / -HH:MM), parse as local time
     const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
     const normalized = !hasTz && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed)
       ? trimmed
@@ -72,12 +73,14 @@ export const ExamHall: React.FC = () => {
     isMonitoringEnabled
   );
 
+  // Fetch Candidate Name, Exam Title, Set Name, StartDate Guard, Dynamic EndDate Timer & Exam Paper
   useEffect(() => {
     const initExamHall = async () => {
       try {
         setLoading(true);
         if (!participantId) return;
 
+        // Fetch user profile for candidate name
         const profile = await AuthService.GetProfile();
         if (profile) {
           const fullName = `${profile.firstName || ''} ${profile.lastName || ''}`.trim() || profile.userName;
@@ -88,6 +91,7 @@ export const ExamHall: React.FC = () => {
         let resolvedExamTitle = stateObj?.examName?.trim() || '';
         let resolvedSetName = stateObj?.setName?.trim() || '';
 
+        // Lookup exam details from assigned exams using participantId
         try {
           const myExams = await assessmentPortalServices.getMyExams();
           const matchedExam: any = Array.isArray(myExams)
@@ -103,6 +107,7 @@ export const ExamHall: React.FC = () => {
           const rawStart = matchedExam?.startDate ?? matchedExam?.StartDate;
           const rawEnd = matchedExam?.endDate ?? matchedExam?.EndDate;
 
+          // Block entry if current time is before the scheduled exam startDate
           if (rawStart) {
             const startTimestamp = parseExamTimestamp(rawStart);
             if (!Number.isNaN(startTimestamp) && Date.now() < startTimestamp) {
@@ -114,6 +119,7 @@ export const ExamHall: React.FC = () => {
             }
           }
 
+          // Calculate remaining seconds from matchedExam.endDate
           if (rawEnd) {
             const endTimestamp = parseExamTimestamp(rawEnd);
             if (!Number.isNaN(endTimestamp)) {
@@ -128,6 +134,7 @@ export const ExamHall: React.FC = () => {
         setExamTitle(resolvedExamTitle);
         setSetName(resolvedSetName);
 
+        // Fetch exam paper and existing answers
         const paper = await assessmentPortalServices.getExamPaper(pId);
         setExamPaper(paper);
 
@@ -151,6 +158,7 @@ export const ExamHall: React.FC = () => {
     initExamHall();
   }, [participantId]);
 
+  // Timer Countdown Effect
   useEffect(() => {
     const timer = setInterval(() => {
       setTimeRemaining(prev => {
@@ -300,6 +308,7 @@ export const ExamHall: React.FC = () => {
 
   return (
     <div className="exam-hall-container">
+      {/* Top Header */}
       <header className="exam-header">
         <div className="exam-brand">
           <span className="exam-brand-icon">📖</span>
@@ -330,7 +339,10 @@ export const ExamHall: React.FC = () => {
         </div>
       </header>
 
+      {/* Main Workspace Layout */}
       <div className="exam-body-grid">
+
+        {/* Left Sidebar: Question Navigator */}
         <aside className="exam-sidebar">
           <h4 className="sidebar-title">Questions</h4>
           <div className="question-grid">
@@ -357,6 +369,7 @@ export const ExamHall: React.FC = () => {
             })}
           </div>
 
+          {/* Legend */}
           <div className="question-legend">
             <div className="legend-item">
               <span className="legend-box answered"></span>
@@ -373,6 +386,7 @@ export const ExamHall: React.FC = () => {
           </div>
         </aside>
 
+        {/* Main Content Area */}
         <main className="exam-main-content">
           {currentQuestion && (
             <div className="exam-question-card">
@@ -400,6 +414,7 @@ export const ExamHall: React.FC = () => {
                 </div>
               )}
 
+              {/* Render Options if MCQ */}
               {currentQuestion.options && currentQuestion.options.length > 0 ? (
                 <div className="options-container">
                   <p className="section-subtitle">Select your answer:</p>
@@ -440,6 +455,7 @@ export const ExamHall: React.FC = () => {
                   })}
                 </div>
               ) : (
+                /* Render Descriptive Textarea */
                 <div className="descriptive-container">
                   <div className="editor-toolbar">
                     <button type="button" title="Bold"><strong>B</strong></button>
@@ -459,6 +475,7 @@ export const ExamHall: React.FC = () => {
                 </div>
               )}
 
+              {/* Bottom Navigation */}
               <div className="exam-bottom-nav">
                 <button
                   onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
@@ -488,6 +505,7 @@ export const ExamHall: React.FC = () => {
             </div>
           )}
         </main>
+
       </div>
     </div>
   );

@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from '../../interceptor';
-import { AppConstants } from '../../AppConstants';
 import { examServices } from '../../Services/examServices';
 import { syllabusServices } from '../../Services/syllabusServices';
 import { gradeServices } from '../../Services/gradeServices';
@@ -135,6 +134,7 @@ export const ESQ_Manage: React.FC = () => {
     { title: '', isCorrect: false, imageFile: null },
   ]);
 
+  // **SYNC SIDEBAR / NAVBAR DROPDOWN SELECTION INTO WORKSPACE**
   useEffect(() => {
     const stateObj = location.state as { esqSection?: string; highlightExamId?: number } | null;
     const stateSection = stateObj?.esqSection;
@@ -175,6 +175,7 @@ export const ESQ_Manage: React.FC = () => {
     }
   }, [location.pathname, location.search, location.state]);
 
+  // **FETCH EXAMS, SYLLABI SUMMARY & FILTERED LIST**
   const fetchExams = async (
     searchOverrides?: {
       query?: string;
@@ -260,6 +261,7 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
+  // **INITIAL EXAMS & STANDARD GRADES EFFECT**
   useEffect(() => {
     fetchExams();
     gradeServices.getStandardGrades()
@@ -267,6 +269,7 @@ export const ESQ_Manage: React.FC = () => {
       .catch(() => setStandardGradesList([]));
   }, []);
 
+  // **DEBOUNCED SEARCH WHEN SEARCH QUERY OR STATUS FILTER CHANGES**
   useEffect(() => {
     setExamCurrentPage(1);
     const timer = window.setTimeout(() => {
@@ -279,6 +282,7 @@ export const ESQ_Manage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [examSearchQuery, examStatusFilter]);
 
+  // **JUMP TO HIGHLIGHTED EXAM ROW WHEN NAVIGATED FROM DASHBOARD CARD 1**
   useEffect(() => {
     if (!highlightedExamId || exams.length === 0) return;
 
@@ -305,6 +309,7 @@ export const ESQ_Manage: React.FC = () => {
     };
   }, [highlightedExamId, exams, examsPerPage]);
 
+  // **EXAM DELETE, ARCHIVE & EDIT HANDERS**
   const handleDeleteExam = async (examId: number) => {
     const confirmed = await toast.confirm({
       title: 'Delete Exam',
@@ -388,6 +393,7 @@ export const ESQ_Manage: React.FC = () => {
     setActiveTab('exams');
   };
 
+  // **DASHBOARD TOTAL SYLLABI & QUESTIONS COUNTER EFFECT**
   useEffect(() => {
     const safeExamsList = Array.isArray(allExams) ? allExams : [];
     if (!safeExamsList.length) {
@@ -435,6 +441,7 @@ export const ESQ_Manage: React.FC = () => {
     };
   }, [allExams]);
 
+  // **FETCH SYLLABUS FOR SELECTED SYLLABUS EXAM EFFECT**
   const refreshSyllabusForExam = async (examId: number) => {
     const data = await syllabusServices.getSyllabusByExamId(examId);
     const safeData = Array.isArray(data) ? data : [];
@@ -459,6 +466,7 @@ export const ESQ_Manage: React.FC = () => {
     fetchSyllabus();
   }, [selectedExamForSyllabus]);
 
+  // **FETCH SYLLABUS REFERENCE FOR SELECTED QUESTION EXAM EFFECT**
   useEffect(() => {
     if (!selectedExamForQuestions) {
       setQuestionExamSyllabi([]);
@@ -475,6 +483,7 @@ export const ESQ_Manage: React.FC = () => {
     fetchQuestionSyllabi();
   }, [selectedExamForQuestions]);
 
+  // **CREATE, EDIT, TOGGLE STATUS & DELETE SYLLABUS TOPIC HANDLERS**
   const openAddSyllabusModal = () => {
     setEditingSyllabusId(null);
     setSyllabusForm(emptySyllabusForm(selectedExamForSyllabus));
@@ -597,6 +606,7 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
+  // **FETCH GRADES FOR SELECTED EXAM EFFECT**
   useEffect(() => {
     if (!selectedExamForGrades) return;
     const fetchGrades = async () => {
@@ -610,6 +620,7 @@ export const ESQ_Manage: React.FC = () => {
     fetchGrades();
   }, [selectedExamForGrades]);
 
+  // **CREATE OR UPDATE EXAM GRADE BOUNDARIES HANDLER**
   const handleCreateGrade = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedExamForGrades) {
@@ -649,6 +660,7 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
+  // **FETCH QUESTION SETS FOR SELECTED EXAM EFFECT**
   useEffect(() => {
     if (!selectedExamForQuestions) return;
     setShowQuestionsList(false);
@@ -670,6 +682,7 @@ export const ESQ_Manage: React.FC = () => {
     fetchSets();
   }, [selectedExamForQuestions]);
 
+  // **FETCH QUESTIONS FOR SELECTED SET EFFECT**
   useEffect(() => {
     if (!selectedSetId) return;
     setShowQuestionsList(false);
@@ -684,6 +697,7 @@ export const ESQ_Manage: React.FC = () => {
     fetchQuestions();
   }, [selectedSetId]);
 
+  // **CREATE OR UPDATE EXAM HANDLER**
   const handleCreateExam = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -723,6 +737,7 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
+  // **CREATE QUESTION SET HANDLER**
   const handleCreateQuestionSet = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedExamForQuestions || !newSetName) return;
@@ -744,6 +759,7 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
+  // **AI QUESTION GENERATOR HANDLER**
   const handleAiGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedExamForQuestions || !selectedSetId) {
@@ -759,10 +775,9 @@ export const ESQ_Manage: React.FC = () => {
       setAiLoading(true);
 
       const promptStr = `Generate questions for examId:${selectedExamForQuestions} and setId:${selectedSetId}, rules: ${aiPrompt}`;
-      const aiBaseUrl = (import.meta.env.VITE_AI_FUNCTION_URL || AppConstants.APIBaseUrl).replace(/\/api\/?$/i, '').replace(/\/+$/, '');
 
       const response = await axios.post(
-        `${aiBaseUrl}/api/generate-questions?q=${encodeURIComponent(promptStr)}`,
+        `http://localhost:7165/api/generate-questions?q=${encodeURIComponent(promptStr)}`,
         {},
         { timeout: 60000 }
       );
@@ -786,6 +801,7 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
+  // **OPTION ROW & OPTION IMAGE STATE HANDLERS**
   const handleOptionChange = (
     index: number,
     field: 'title' | 'isCorrect' | 'imageFile',
@@ -810,6 +826,7 @@ export const ESQ_Manage: React.FC = () => {
     setQuestionOptions(questionOptions.filter((_, i) => i !== index));
   };
 
+  // **RESET & START EDIT QUESTION HANDLERS**
   const resetQuestionAuthoringForm = () => {
     setEditingQuestionId(null);
     setEditingQuestionNumber(null);
@@ -894,6 +911,7 @@ export const ESQ_Manage: React.FC = () => {
     }, 50);
   };
 
+  // **CREATE OR UPDATE QUESTION FORM-DATA HANDLER**
   const handleCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSetId) {
@@ -948,6 +966,7 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
+  // **DELETE QUESTION HANDLER (HIDES DELETE ICON IF ANSWERED/ASSIGNED)**
   const isAnsweredOrReferencedError = (rawErr: unknown): boolean => {
     const text = typeof rawErr === 'string' ? rawErr : JSON.stringify(rawErr ?? '');
     return /FK_Answers_QuestionOptions|dbo\.Answers|OptionId|already submitted answers/i.test(text);
@@ -1005,6 +1024,7 @@ export const ESQ_Manage: React.FC = () => {
     }, 60);
   };
 
+  // **SAFE DERIVED DATA & BACKEND IMAGE ORIGIN**
   const safeAllExams = Array.isArray(allExams) ? allExams : [];
   const safeExams = Array.isArray(exams) ? exams : [];
   const safeSyllabusList = Array.isArray(syllabusList) ? syllabusList : [];
@@ -1051,12 +1071,14 @@ export const ESQ_Manage: React.FC = () => {
   const paginatedExams = safeExams.slice(examStartIndex, examStartIndex + examsPerPage);
 
   // Backend origin for resolving relative image paths (/uploads/questions/...)
-  const backendOrigin = AppConstants.FileServerUrl;
+  const backendOrigin = 'https://localhost:7240';
 
   return (
     <div className="manage-page">
+      {/* **PAGE HEADER** */}
       <h2>Exam & Syllabus Management</h2>
 
+      {/* **AI GENERATION SUCCESS POP-UP MODAL** */}
       {isAiSuccessModalOpen && (
         <div className="modal-overlay">
           <div className="modal-content" style={{ textAlign: 'center', padding: '30px', maxWidth: '420px' }}>
@@ -1079,8 +1101,10 @@ export const ESQ_Manage: React.FC = () => {
         </div>
       )}
 
+      {/* **VIEW 1: EXAM LIST DASHBOARD VIEW** */}
       {viewMode === 'list' && (
         <div style={{ width: '100%' }}>
+          {/* **QUICK STATS & RESOURCES 3-COLUMN CARD** */}
           <div className="sidebar-widget esq-quick-stats-widget">
             <h4>Quick Stats & Resources</h4>
             <div className="esq-stats-columns">
@@ -1101,6 +1125,7 @@ export const ESQ_Manage: React.FC = () => {
             </div>
           </div>
 
+          {/* **SINGLE UNIFIED GLASS CARD FOR ALL EXAMS + SEARCH & STATUS FILTERS** */}
           <div
             className="manage-card"
             style={{
@@ -1230,6 +1255,7 @@ export const ESQ_Manage: React.FC = () => {
               </div>
             </div>
 
+            {/* **ALL EXAMS TABLE WITHOUT INNER BOX SHAPE** */}
             {loading ? <p>Loading exams...</p> : (
               <div
                 className="manage-table-container esq-glass-table-wrap"
@@ -1407,6 +1433,7 @@ export const ESQ_Manage: React.FC = () => {
                                   <path d="M12 20h9" />
                                   <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
                                 </svg>
+                                {/*<span>Edit</span>*/}
                               </button>
                               <button
                                 type="button"
@@ -1444,6 +1471,7 @@ export const ESQ_Manage: React.FC = () => {
                                   <path d="M14 11v6" />
                                   <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
                                 </svg>
+                                {/*<span>Delete</span>*/}
                               </button>
                             </div>
                           </td>
@@ -1528,6 +1556,7 @@ export const ESQ_Manage: React.FC = () => {
         </div>
       )}
 
+      {/* **VIEW 2: WORKSPACE SUB-TABS CONTAINER** */}
       {viewMode === 'workspace' && (
         <div>
           <div className="esq-workspace-nav-row">
@@ -1545,6 +1574,7 @@ export const ESQ_Manage: React.FC = () => {
               <span>All Exams</span>
             </button>
 
+            {/* **SUB-TABS NAVIGATION BAR** */}
             <div className="esq-subtabs">
               <button
                 onClick={() => setActiveTab('exams')}
@@ -1569,6 +1599,7 @@ export const ESQ_Manage: React.FC = () => {
             </div>
           </div>
 
+          {/* **TAB 1: EXAM CONFIGURATOR FORM** */}
           {activeTab === 'exams' && (
             <div className="manage-card">
               <h3>{editingExamId ? 'Edit Exam' : 'Exam Configurator'}</h3>
@@ -1608,6 +1639,7 @@ export const ESQ_Manage: React.FC = () => {
             </div>
           )}
 
+          {/* **TAB 2: SYLLABUS MANAGEMENT & MODAL** */}
           {activeTab === 'syllabus' && (
             <div>
               <div className="manage-field">
@@ -1617,6 +1649,7 @@ export const ESQ_Manage: React.FC = () => {
                 </select>
               </div>
 
+              {/* **SINGLE UNIFIED GLASS CARD FOR SYLLABUS HEADER, UPLOAD BUTTON, FILTERS & LIST** */}
               <div
                 className="manage-card"
                 style={{
@@ -1878,6 +1911,7 @@ export const ESQ_Manage: React.FC = () => {
             </div>
           )}
 
+          {/* **TAB 3: READ-ONLY UGC MARKS & CGPA DISTRIBUTION FOR SELECTED EXAM** */}
           {activeTab === 'grades' && (
             <div>
               <div className="manage-field">
@@ -1959,6 +1993,7 @@ export const ESQ_Manage: React.FC = () => {
             </div>
           )}
 
+          {/* **TAB 4: QUESTIONS, SETS, AI GENERATOR & PREVIEW** */}
           {activeTab === 'questions' && (
             <div>
               <div className="manage-field">
@@ -1968,6 +2003,7 @@ export const ESQ_Manage: React.FC = () => {
                 </select>
               </div>
 
+              {/* **SYLLABUS REFERENCE GUIDE CARD** */}
               <div className="manage-card" style={{ background: 'rgba(245, 240, 230, 0.7)', marginBottom: '20px', border: '1px solid rgba(120,90,30,0.2)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setShowSyllabusRef(!showSyllabusRef)}>
                   <h4 style={{ margin: 0, color: '#375534' }}>📚 Syllabus Reference Guide (For Question Authoring)</h4>
@@ -1996,6 +2032,7 @@ export const ESQ_Manage: React.FC = () => {
                 )}
               </div>
 
+              {/* **QUESTION SETS & AUTHORING MODE SWITCHER CARD** */}
               <div className="manage-card">
                 <h3>Question Sets & Authoring</h3>
                 <form onSubmit={handleCreateQuestionSet} className="manage-row" style={{ marginBottom: '20px' }}>
@@ -2058,6 +2095,7 @@ export const ESQ_Manage: React.FC = () => {
                 </div>
               </div>
 
+              {/* **AI AGENT QUESTION GENERATOR CARD** */}
               {(questionAuthoringMode === 'ai' || questionAuthoringMode === 'both') && (
                 <div
                   ref={aiGeneratorCardRef}
@@ -2101,6 +2139,7 @@ export const ESQ_Manage: React.FC = () => {
                 </div>
               )}
 
+              {/* **MANUAL QUESTION AUTHORING / EDITING FORM** */}
               {(questionAuthoringMode === 'manual' || questionAuthoringMode === 'both') && (
                 <div id="manual-question-authoring-card" className="manage-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
@@ -2150,6 +2189,7 @@ export const ESQ_Manage: React.FC = () => {
                         </div>
                       </div>
 
+                      {/* **OPTIONS & PER-OPTION IMAGE UPLOAD ROWS (NEW QUESTIONS)** */}
                       {!editingQuestionId && (questionType === 1 || questionType === 2) && (
                         <div style={{ margin: '15px 0', padding: '16px', background: 'rgba(255,255,255,0.45)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.7)' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
@@ -2188,6 +2228,7 @@ export const ESQ_Manage: React.FC = () => {
                         </div>
                       )}
 
+                      {/* **MAIN QUESTION IMAGE UPLOAD INPUT** */}
                       <div>
                         <label>{editingQuestionId ? 'Replace Image (optional)' : 'Attach Image (optional)'}</label>
                         <input type="file" accept=".jpg,.jpeg,.png,.webp,image/*" onChange={e => setQuestionImage(e.target.files ? e.target.files[0] : null)} />
@@ -2201,6 +2242,7 @@ export const ESQ_Manage: React.FC = () => {
                 </div>
               )}
 
+              {/* **CREATED QUESTIONS & OPTION IMAGES PREVIEW LIST (SHOWN ON VIEW QUESTIONS)** */}
               {showQuestionsList && (
                 <div ref={questionsListCardRef} className="manage-card" style={{ marginTop: '20px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
