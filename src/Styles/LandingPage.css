@@ -10,7 +10,7 @@
 body:has(.landing-page-container) {
   background:
     linear-gradient(90deg, rgba(250, 244, 232, 0.5) 0%, rgba(250, 244, 232, 0.16) 58%, rgba(228, 214, 188, 0.32) 100%),
-    url('../assets/BG.jpg') center center / cover no-repeat fixed !important;
+    url('../Assets/BG.jpg') center center / cover no-repeat fixed !important;
   font-family: 'Barlow Semi Condensed', 'Inter', sans-serif !important;
   margin: 0;
   padding: 0;

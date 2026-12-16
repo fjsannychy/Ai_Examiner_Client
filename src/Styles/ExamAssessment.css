@@ -4,7 +4,7 @@
 body:has(.ap-page) {
   background:
     linear-gradient(135deg, rgba(250, 244, 232, 0.28) 0%, rgba(228, 214, 188, 0.38) 100%),
-    url('../assets/BG.jpg') center center / cover no-repeat fixed !important;
+    url('../Assets/BG.jpg') center center / cover no-repeat fixed !important;
   font-family: 'Barlow Semi Condensed', 'Inter', sans-serif !important;
 }
 

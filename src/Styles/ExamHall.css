@@ -17,7 +17,7 @@ body:has(.exam-hall-error) #root {
 body:has(.exam-hall-container), body:has(.exam-hall-loading), body:has(.exam-hall-error) {
   background:
     linear-gradient(135deg, rgba(250, 244, 232, 0.3) 0%, rgba(228, 214, 188, 0.4) 100%),
-    url('../assets/BG.jpg') center center / cover no-repeat fixed !important;
+    url('../Assets/BG.jpg') center center / cover no-repeat fixed !important;
   font-family: 'Barlow Semi Condensed', 'Inter', sans-serif !important;
   margin: 0;
   padding: 0;
