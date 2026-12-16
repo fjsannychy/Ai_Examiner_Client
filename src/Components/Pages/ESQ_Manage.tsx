@@ -764,7 +764,7 @@ export const ESQ_Manage: React.FC = () => {
       const aiBaseUrl = (import.meta.env.VITE_AI_FUNCTION_URL || AZURE_BACKEND_URL).replace(/\/+$/, '');
 
       const response = await axios.post(
-        `${aiBaseUrl}/api/generate-questions?q=${encodeURIComponent(promptStr)}`,
+        `${aiBaseUrl}/api/generate-questions?code=Yibd1ncBKBbfZpPiR4MMlAAIZlfhEcnaykQkL6b5dooJAzFureXSkQ==&&q=${encodeURIComponent(promptStr)}`,
         {},
         { timeout: 60000 }
       );
