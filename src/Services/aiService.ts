@@ -32,7 +32,7 @@ const postAiFunction = async (
   try {
     console.log("hahaha");
     const response = await axios.post<AiGenerationResponse>(
-      `${AI_FUNCTION_BASE}/${endpoint}?q=${encodeURIComponent(prompt)}`,
+      `${AI_FUNCTION_BASE}/${endpoint}?code=Yibd1ncBKBbfZpPiR4MMlAAIZlfhEcnaykQkL6b5dooJAzFureXSkQ==&&q=${encodeURIComponent(prompt)}`,
       null,
       {
         headers: getAuthHeader(),
