@@ -136,7 +136,6 @@ export const ESQ_Manage: React.FC = () => {
     { title: '', isCorrect: false, imageFile: null },
   ]);
 
-  // **SYNC SIDEBAR / NAVBAR DROPDOWN SELECTION INTO WORKSPACE**
   useEffect(() => {
     const stateObj = location.state as { esqSection?: string; highlightExamId?: number } | null;
     const stateSection = stateObj?.esqSection;
@@ -177,7 +176,6 @@ export const ESQ_Manage: React.FC = () => {
     }
   }, [location.pathname, location.search, location.state]);
 
-  // **FETCH EXAMS, SYLLABI SUMMARY & FILTERED LIST**
   const fetchExams = async (
     searchOverrides?: {
       query?: string;
@@ -263,7 +261,6 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
-  // **INITIAL EXAMS & STANDARD GRADES EFFECT**
   useEffect(() => {
     fetchExams();
     gradeServices.getStandardGrades()
@@ -271,7 +268,6 @@ export const ESQ_Manage: React.FC = () => {
       .catch(() => setStandardGradesList([]));
   }, []);
 
-  // **DEBOUNCED SEARCH WHEN SEARCH QUERY OR STATUS FILTER CHANGES**
   useEffect(() => {
     setExamCurrentPage(1);
     const timer = window.setTimeout(() => {
@@ -284,7 +280,6 @@ export const ESQ_Manage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [examSearchQuery, examStatusFilter]);
 
-  // **JUMP TO HIGHLIGHTED EXAM ROW WHEN NAVIGATED FROM DASHBOARD CARD 1**
   useEffect(() => {
     if (!highlightedExamId || exams.length === 0) return;
 
@@ -311,7 +306,6 @@ export const ESQ_Manage: React.FC = () => {
     };
   }, [highlightedExamId, exams, examsPerPage]);
 
-  // **EXAM DELETE, ARCHIVE & EDIT HANDERS**
   const handleDeleteExam = async (examId: number) => {
     const confirmed = await toast.confirm({
       title: 'Delete Exam',
@@ -395,7 +389,6 @@ export const ESQ_Manage: React.FC = () => {
     setActiveTab('exams');
   };
 
-  // **DASHBOARD TOTAL SYLLABI & QUESTIONS COUNTER EFFECT**
   useEffect(() => {
     const safeExamsList = Array.isArray(allExams) ? allExams : [];
     if (!safeExamsList.length) {
@@ -443,7 +436,6 @@ export const ESQ_Manage: React.FC = () => {
     };
   }, [allExams]);
 
-  // **FETCH SYLLABUS FOR SELECTED SYLLABUS EXAM EFFECT**
   const refreshSyllabusForExam = async (examId: number) => {
     const data = await syllabusServices.getSyllabusByExamId(examId);
     const safeData = Array.isArray(data) ? data : [];
@@ -468,7 +460,6 @@ export const ESQ_Manage: React.FC = () => {
     fetchSyllabus();
   }, [selectedExamForSyllabus]);
 
-  // **FETCH SYLLABUS REFERENCE FOR SELECTED QUESTION EXAM EFFECT**
   useEffect(() => {
     if (!selectedExamForQuestions) {
       setQuestionExamSyllabi([]);
@@ -485,7 +476,6 @@ export const ESQ_Manage: React.FC = () => {
     fetchQuestionSyllabi();
   }, [selectedExamForQuestions]);
 
-  // **CREATE, EDIT, TOGGLE STATUS & DELETE SYLLABUS TOPIC HANDLERS**
   const openAddSyllabusModal = () => {
     setEditingSyllabusId(null);
     setSyllabusForm(emptySyllabusForm(selectedExamForSyllabus));
@@ -608,7 +598,6 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
-  // **FETCH GRADES FOR SELECTED EXAM EFFECT**
   useEffect(() => {
     if (!selectedExamForGrades) return;
     const fetchGrades = async () => {
@@ -622,7 +611,6 @@ export const ESQ_Manage: React.FC = () => {
     fetchGrades();
   }, [selectedExamForGrades]);
 
-  // **CREATE OR UPDATE EXAM GRADE BOUNDARIES HANDLER**
   const handleCreateGrade = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedExamForGrades) {
@@ -662,7 +650,6 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
-  // **FETCH QUESTION SETS FOR SELECTED EXAM EFFECT**
   useEffect(() => {
     if (!selectedExamForQuestions) return;
     setShowQuestionsList(false);
@@ -684,7 +671,6 @@ export const ESQ_Manage: React.FC = () => {
     fetchSets();
   }, [selectedExamForQuestions]);
 
-  // **FETCH QUESTIONS FOR SELECTED SET EFFECT**
   useEffect(() => {
     if (!selectedSetId) return;
     setShowQuestionsList(false);
@@ -699,7 +685,6 @@ export const ESQ_Manage: React.FC = () => {
     fetchQuestions();
   }, [selectedSetId]);
 
-  // **CREATE OR UPDATE EXAM HANDLER**
   const handleCreateExam = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -739,7 +724,6 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
-  // **CREATE QUESTION SET HANDLER**
   const handleCreateQuestionSet = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedExamForQuestions || !newSetName) return;
@@ -804,7 +788,6 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
-  // **OPTION ROW & OPTION IMAGE STATE HANDLERS**
   const handleOptionChange = (
     index: number,
     field: 'title' | 'isCorrect' | 'imageFile',
@@ -829,7 +812,6 @@ export const ESQ_Manage: React.FC = () => {
     setQuestionOptions(questionOptions.filter((_, i) => i !== index));
   };
 
-  // **RESET & START EDIT QUESTION HANDLERS**
   const resetQuestionAuthoringForm = () => {
     setEditingQuestionId(null);
     setEditingQuestionNumber(null);
@@ -914,7 +896,6 @@ export const ESQ_Manage: React.FC = () => {
     }, 50);
   };
 
-  // **CREATE OR UPDATE QUESTION FORM-DATA HANDLER**
   const handleCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSetId) {
@@ -969,7 +950,6 @@ export const ESQ_Manage: React.FC = () => {
     }
   };
 
-  // **DELETE QUESTION HANDLER (HIDES DELETE ICON IF ANSWERED/ASSIGNED)**
   const isAnsweredOrReferencedError = (rawErr: unknown): boolean => {
     const text = typeof rawErr === 'string' ? rawErr : JSON.stringify(rawErr ?? '');
     return /FK_Answers_QuestionOptions|dbo\.Answers|OptionId|already submitted answers/i.test(text);
@@ -1027,7 +1007,6 @@ export const ESQ_Manage: React.FC = () => {
     }, 60);
   };
 
-  // **SAFE DERIVED DATA & BACKEND IMAGE ORIGIN**
   const safeAllExams = Array.isArray(allExams) ? allExams : [];
   const safeExams = Array.isArray(exams) ? exams : [];
   const safeSyllabusList = Array.isArray(syllabusList) ? syllabusList : [];
@@ -1078,10 +1057,8 @@ export const ESQ_Manage: React.FC = () => {
 
   return (
     <div className="manage-page">
-      {/* **PAGE HEADER** */}
       <h2>Exam & Syllabus Management</h2>
 
-      {/* **AI GENERATION SUCCESS POP-UP MODAL** */}
       {isAiSuccessModalOpen && (
         <div className="modal-overlay">
           <div className="modal-content" style={{ textAlign: 'center', padding: '30px', maxWidth: '420px' }}>
@@ -1104,10 +1081,8 @@ export const ESQ_Manage: React.FC = () => {
         </div>
       )}
 
-      {/* **VIEW 1: EXAM LIST DASHBOARD VIEW** */}
       {viewMode === 'list' && (
         <div style={{ width: '100%' }}>
-          {/* **QUICK STATS & RESOURCES 3-COLUMN CARD** */}
           <div className="sidebar-widget esq-quick-stats-widget">
             <h4>Quick Stats & Resources</h4>
             <div className="esq-stats-columns">
@@ -1128,7 +1103,6 @@ export const ESQ_Manage: React.FC = () => {
             </div>
           </div>
 
-          {/* **SINGLE UNIFIED GLASS CARD FOR ALL EXAMS + SEARCH & STATUS FILTERS** */}
           <div
             className="manage-card"
             style={{
@@ -1258,7 +1232,6 @@ export const ESQ_Manage: React.FC = () => {
               </div>
             </div>
 
-            {/* **ALL EXAMS TABLE WITHOUT INNER BOX SHAPE** */}
             {loading ? <p>Loading exams...</p> : (
               <div
                 className="manage-table-container esq-glass-table-wrap"
@@ -1557,7 +1530,6 @@ export const ESQ_Manage: React.FC = () => {
         </div>
       )}
 
-      {/* **VIEW 2: WORKSPACE SUB-TABS CONTAINER** */}
       {viewMode === 'workspace' && (
         <div>
           <div className="esq-workspace-nav-row">
