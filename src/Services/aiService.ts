@@ -51,7 +51,7 @@ const postAiFunction = async (
 
 export const generateExamQuestions = async (prompt: string): Promise<AiGenerationResponse> => {
   return postAiFunction(
-    'generate-questions',
+    '',
     prompt,
     'Failed to generate AI questions.'
   );
@@ -68,14 +68,14 @@ export const evaluateSubmissionWithAi = async (
   try {
     // Prefer a dedicated evaluation function route if present on MCPFunctionApp
     return await postAiFunction(
-      'evaluate-submission',
+      '',
       prompt,
       'Failed to evaluate submission with AI.'
     );
   } catch {
     // Fallback to existing generate-questions function if /evaluate-submission is not defined
     return postAiFunction(
-      'generate-questions',
+      '',
       prompt,
       'Failed to evaluate submission with AI.'
     );
