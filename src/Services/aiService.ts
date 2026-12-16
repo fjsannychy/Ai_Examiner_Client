@@ -1,6 +1,6 @@
 import axios from '../interceptor'; // Uses your configured Axios instance with JWT headers
 
-const AI_FUNCTION_BASE = "https://aiexaminerfunctionapp-bffbhffke9ccaged.westus3-01.azurewebsites.net";
+const AI_FUNCTION_BASE = "https://aiexaminerfunctionapp-bffbhffke9ccaged.westus3-01.azurewebsites.net/api/generate-questions";
 
 const AI_REQUEST_TIMEOUT_MS = 120000;
 
