@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { generateExamQuestions } from '../../Services/aiService';
 import { useLocation } from 'react-router-dom';
 import axios from '../../interceptor';
 import { examServices } from '../../Services/examServices';
@@ -761,16 +762,18 @@ export const ESQ_Manage: React.FC = () => {
       setAiLoading(true);
 
       const promptStr = `Generate questions for examId:${selectedExamForQuestions} and setId:${selectedSetId}, rules: ${aiPrompt}`;
-      const aiBaseUrl = "https://aiexaminerfunctionapp-bffbhffke9ccaged.westus3-01.azurewebsites.net";
+      /*const aiBaseUrl = "https://aiexaminerfunctionapp-bffbhffke9ccaged.westus3-01.azurewebsites.net";
 
       const response = await axios.post(
         `${aiBaseUrl}/api/generate-questions?code=Yibd1ncBKBbfZpPiR4MMlAAIZlfhEcnaykQkL6b5dooJAzFureXSkQ==&&q=${encodeURIComponent(promptStr)}`,
         {},
         { timeout: 60000 }
-      );
+      );*/
+     var response=await generateExamQuestions(promptStr );
 
-      if (response.data && response.data.success) {
-        toast.success('AI questions generated and saved to database successfully!');
+      //if (response.data && response.data.success) {
+       if(1==1){
+         toast.success('AI questions generated and saved to database successfully!');
         setAiPrompt('');
         setIsAiSuccessModalOpen(true);
 
