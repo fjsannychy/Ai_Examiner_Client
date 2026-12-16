@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AppConstants } from '../../AppConstants';
 import { CommonService } from '../../Services/commonServices';
 import { AuthService } from '../../Services/authServices';
 import { examServices } from '../../Services/examServices';
@@ -9,8 +10,6 @@ import { assessmentPortalServices } from '../../Services/assessmentPortalService
 import { GradingServices } from '../../Services/gradingServices';
 import LandingPage from './LandingPage';
 import '../../Styles/Home.css';
-
-const API_BASE_URL = "https://localhost:7240";
 
 interface AssessmentStats {
   invited: number;
@@ -99,7 +98,7 @@ export const Home: React.FC = () => {
             const cleanPath = profile.profileImageUrl.replace(/\\/g, "/");
             const fullImg = cleanPath.startsWith("http")
               ? cleanPath
-              : `${API_BASE_URL}${cleanPath.startsWith("/") ? "" : "/"}${cleanPath}`;
+              : `${AppConstants.FileServerUrl}${cleanPath.startsWith("/") ? "" : "/"}${cleanPath}`;
             setAvatarUrl(fullImg);
           }
         }
