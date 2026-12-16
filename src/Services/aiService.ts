@@ -31,6 +31,7 @@ const postAiFunction = async (
   errorMessage: string
 ): Promise<AiGenerationResponse> => {
   try {
+    console.log("hahaha");
     const response = await axios.post<AiGenerationResponse>(
       `${AI_FUNCTION_BASE}/${endpoint}?q=${encodeURIComponent(prompt)}`,
       null,
