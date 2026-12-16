@@ -761,7 +761,7 @@ export const ESQ_Manage: React.FC = () => {
       setAiLoading(true);
 
       const promptStr = `Generate questions for examId:${selectedExamForQuestions} and setId:${selectedSetId}, rules: ${aiPrompt}`;
-      const aiBaseUrl = (import.meta.env.VITE_AI_FUNCTION_URL || AZURE_BACKEND_URL).replace(/\/+$/, '');
+      const aiBaseUrl = "https://aiexaminerfunctionapp-bffbhffke9ccaged.westus3-01.azurewebsites.net";
 
       const response = await axios.post(
         `${aiBaseUrl}/api/generate-questions?code=Yibd1ncBKBbfZpPiR4MMlAAIZlfhEcnaykQkL6b5dooJAzFureXSkQ==&&q=${encodeURIComponent(promptStr)}`,
