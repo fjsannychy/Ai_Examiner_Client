@@ -20,6 +20,7 @@ const SYLLABUS_EXCLUDE_BTN_COLOR = '#d97706';
 const SYLLABUS_ACTIVATE_BTN_COLOR = '#2f6f3e';
 
 const AZURE_BACKEND_URL = 'https://aiexaminerwebapp-bjcwggf3dmgydse6.canadacentral-01.azurewebsites.net';
+const AZURE_AI_FUNCTION_URL = 'https://aiexaminerfunctionapp-bffbhffke9ccaged.westus3-01.azurewebsites.net';
 
 const formatLocalDateTimeInput = (value?: string | Date | null): string => {
   if (!value) return '';
@@ -761,7 +762,7 @@ export const ESQ_Manage: React.FC = () => {
       setAiLoading(true);
 
       const promptStr = `Generate questions for examId:${selectedExamForQuestions} and setId:${selectedSetId}, rules: ${aiPrompt}`;
-      const aiBaseUrl = (import.meta.env.VITE_AI_FUNCTION_URL || AZURE_BACKEND_URL).replace(/\/+$/, '');
+      const aiBaseUrl = (import.meta.env.VITE_AI_FUNCTION_URL || AZURE_AI_FUNCTION_URL).replace(/\/+$/, '');
 
       const response = await axios.post(
         `${aiBaseUrl}/api/generate-questions?q=${encodeURIComponent(promptStr)}`,
@@ -770,7 +771,6 @@ export const ESQ_Manage: React.FC = () => {
       );
 
       if (response.data && response.data.success) {
-        toast.success('AI questions generated and saved to database successfully!');
         setAiPrompt('');
         setIsAiSuccessModalOpen(true);
 
