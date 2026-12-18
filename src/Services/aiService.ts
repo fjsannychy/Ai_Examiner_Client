@@ -70,8 +70,8 @@ const descriptiveRule = " For descriptive questions (questionType: 3), award 0 m
 
 
 const prompt = isOfflinePdf
-    ?" Fetch student submission with participantId ${participantId}, inspect the offline PDF answer sheet if available, evaluate each question fairly up to its maxMarks, provide clear reasons, and save the AI evaluation results.${descriptiveRule}"
-    : "Fetch student submission with participantId ${participantId}, review the student's answers for each question up to its maxMarks, provide clear marking reasons, and save the AI evaluation results.${descriptiveRule}";
+    ?` Fetch student submission with participantId ${participantId}, inspect the offline PDF answer sheet if available, evaluate each question fairly up to its maxMarks, provide clear reasons, and save the AI evaluation results.${descriptiveRule}`
+    : `Fetch student submission with participantId ${participantId}, review the student's answers for each question up to its maxMarks, provide clear marking reasons, and save the AI evaluation results.${descriptiveRule}`;
   try {
     // Prefer a dedicated evaluation function route if present on MCPFunctionApp
     return await postAiFunction(
