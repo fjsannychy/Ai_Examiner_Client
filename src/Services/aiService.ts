@@ -61,10 +61,17 @@ export const evaluateSubmissionWithAi = async (
   participantId: number,
   isOfflinePdf = false
 ): Promise<AiGenerationResponse> => {
-  const prompt = isOfflinePdf
+  /*const prompt = isOfflinePdf
     ? `Fetch student submission with participantId ${participantId}, inspect the offline PDF answer sheet if available, evaluate each question fairly up to its maxMarks, provide clear reasons, and save the AI evaluation results.`
     : `Fetch student submission with participantId ${participantId}, review the student's answers for each question up to its maxMarks, provide clear marking reasons, and save the AI evaluation results.`;
+*/
 
+const descriptiveRule = " For descriptive questions (questionType: 3), award 0 marks if the student's answer does not meet the minimum criteria of the question, for example if it is blank, irrelevant, off-topic, or does not address what the question asks. Do not give partial or sympathy marks for such answers. In your marking reason, state clearly that the answer did not meet the minimum criteria.";
+
+
+const prompt = isOfflinePdf
+    ?" Fetch student submission with participantId ${participantId}, inspect the offline PDF answer sheet if available, evaluate each question fairly up to its maxMarks, provide clear reasons, and save the AI evaluation results.${descriptiveRule}"
+    : "Fetch student submission with participantId ${participantId}, review the student's answers for each question up to its maxMarks, provide clear marking reasons, and save the AI evaluation results.${descriptiveRule}";
   try {
     // Prefer a dedicated evaluation function route if present on MCPFunctionApp
     return await postAiFunction(
